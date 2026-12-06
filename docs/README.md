@@ -15,6 +15,7 @@ Use this page to find project documentation by topic.
 - [Defensive threat model](DEFENSIVE_THREAT_MODEL.md)
 - [Autonomous defence architecture](AUTONOMOUS_DEFENCE_ARCHITECTURE.md)
 - [Open-source integrations](OPEN_SOURCE_SECURITY_INTEGRATIONS.md)
+- [Defensive security research patterns](DEFENSIVE_SECURITY_RESEARCH_PATTERNS.md) — safe GODMAN adaptations of HackTricks, SecLists and PayloadsAllTheThings.
 - [Security policy](SECURITY.md)
 - [Windows firewall milestone](WINDOWS_FIREWALL_MILESTONE.md)
 - [Windows first checkup](WINDOWS_FIRST_CHECKUP.md)
