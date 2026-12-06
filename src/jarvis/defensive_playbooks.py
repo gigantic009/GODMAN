@@ -128,8 +128,7 @@ def search_playbooks(query: str, limit: int = 5) -> list[dict]:
         raise TypeError("query must be a string")
     if isinstance(limit, bool) or not isinstance(limit, int):
         raise TypeError("limit must be an integer")
-    if not 1 <= limit <= 20:
-        raise ValueError("limit must be between 1 and 20")
+    limit = max(1, min(limit, 20))
     terms = {term.lower() for term in re.findall(r"[a-z0-9.-]+", query.lower()) if len(term) > 1}
     if not terms:
         return []
