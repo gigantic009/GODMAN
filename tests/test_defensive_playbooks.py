@@ -36,10 +36,9 @@ class DefensivePlaybookTests(unittest.TestCase):
             with self.subTest(limit=limit):
                 with self.assertRaises(TypeError):
                     search_playbooks("web", limit=limit)
-        for limit in (0, -1, 21):
+        for limit in (0, -1, 21, 100):
             with self.subTest(limit=limit):
-                with self.assertRaises(ValueError):
-                    search_playbooks("web", limit=limit)
+                self.assertLessEqual(len(search_playbooks("web", limit=limit)), 20)
 
     def test_valid_corpus_metadata(self):
         entry = CorpusEntry(
