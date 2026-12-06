@@ -37,11 +37,11 @@ def validate_evidence(item: Evidence) -> list[str]:
             errors.append(f"{field} must be a non-empty string")
         elif len(value) > 4000:
             errors.append(f"{field} exceeds 4000 characters")
-    if item.severity not in _SEVERITY:
+    if not isinstance(item.severity, str) or item.severity not in _SEVERITY:
         errors.append("severity must be critical, high, medium, low, or info")
-    if item.confidence not in _CONFIDENCE:
+    if not isinstance(item.confidence, str) or item.confidence not in _CONFIDENCE:
         errors.append("confidence must be high, medium, or low")
-    if item.exposure not in _EXPOSURE:
+    if not isinstance(item.exposure, str) or item.exposure not in _EXPOSURE:
         errors.append("exposure must be internet, internal, local, or unknown")
     if not isinstance(item.verified, bool):
         errors.append("verified must be a boolean")
