@@ -42,6 +42,19 @@ class PlaybookCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(json.loads(result.stdout)["count"], 0)
 
+    def test_oversized_query_returns_json_error_without_traceback(self):
+        result = self.run_cli("search", "x" * 4097)
+        self.assertEqual(result.returncode, 2)
+        error = json.loads(result.stderr)
+        self.assertEqual(error["error"], "invalid_search_input")
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_search_limit_over_20_is_safely_clamped(self):
+        result = self.run_cli("search", "web", "--limit", "100")
+        self.assertIn(result.returncode, (0, 1), result.stderr)
+        payload = json.loads(result.stdout)
+        self.assertLessEqual(payload["count"], 20)
+
 
 if __name__ == "__main__":
     unittest.main()
