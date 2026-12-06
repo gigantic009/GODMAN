@@ -58,7 +58,13 @@ Status meanings: Implemented (limited) = narrow code exists; Designed = architec
 | Controlled self-update | Not implemented | No signed releases, SBOM, dependency pinning, staged update, owner approval or rollback. |
 | Safe rollback / kill switch | Not implemented | Architecture calls for these; no complete operational mechanism. |
 
-| One-command Windows endpoint checkup | Implemented (limited) | `/checkup` aggregates point-in-time Defender posture, firewall inventory and selected events; it performs no remediation and is not continuous monitoring. |\n\n## Build order and release gates
+| One-command Windows endpoint checkup | Implemented (limited) | `/checkup` aggregates point-in-time Defender posture, firewall inventory and selected events; it performs no remediation and is not continuous monitoring. |\n\n## Implemented command coverage — consistency note (6 December 2026)
+
+The README currently documents `/checkup`, `/posture`, `/firewall`, `/events`, `/url`, `inspect_zip_safety`, `scan_workspace_with_defender`, and `analyze_security_log` as limited analyst tools. Keep the status table above authoritative for scope: a manual, point-in-time command is not continuous monitoring, a proposed baseline is not enforced configuration, and a bounded workspace scan is not a whole-device scan. Before each release, reconcile this document against the registered tool schemas, CLI command routing, and tests; do not mark a capability implemented solely because its README entry or roadmap checkbox exists.
+
+Acceptance evidence should identify the exact source revision, test command and result, platform, permissions, data scope, and known limitations. Mocked PowerShell tests establish argument and control-flow behavior only; they do not prove Windows Defender or Firewall integration works on a real device. A production claim requires isolated Windows integration validation and a demonstrated rollback/recovery path for any state-changing capability.
+
+## Build order and release gates
 
 1. Owner trust foundation: Windows account SID binding, secure bootstrap, owner-only approval, protected configuration, signed code/policy and recovery.
 2. Endpoint firewall: capture effective policy, generate a reviewable diff, back up, apply one approved change, verify, and roll back on failure.
