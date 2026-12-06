@@ -49,6 +49,14 @@ class PlaybookCliTests(unittest.TestCase):
         self.assertEqual(error["error"], "invalid_search_input")
         self.assertNotIn("Traceback", result.stderr)
 
+    def test_excessive_distinct_terms_returns_json_error(self):
+        query = " ".join(f"term{i}" for i in range(65))
+        result = self.run_cli("search", query)
+        self.assertEqual(result.returncode, 2)
+        error = json.loads(result.stderr)
+        self.assertEqual(error["error"], "invalid_search_input")
+        self.assertNotIn("Traceback", result.stderr)
+
     def test_search_limit_over_20_is_safely_clamped(self):
         result = self.run_cli("search", "web", "--limit", "100")
         self.assertIn(result.returncode, (0, 1), result.stderr)
