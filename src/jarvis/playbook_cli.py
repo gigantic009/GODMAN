@@ -12,8 +12,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 
 from .defensive_playbooks import corpus_policy, list_playbooks, search_playbooks
+
+
+def _emit(payload: dict, *, stream=sys.stdout) -> None:
+    print(json.dumps(payload, indent=2, ensure_ascii=False), file=stream)
 
 
 def main() -> int:
@@ -31,17 +36,19 @@ def main() -> int:
 
     args = parser.parse_args()
     if args.command == "search":
-        results = search_playbooks(args.query, limit=args.limit)
-        print(json.dumps({"query": args.query, "count": len(results), "results": results},
-                         indent=2, ensure_ascii=False))
+        try:
+            results = search_playbooks(args.query, limit=args.limit)
+        except (TypeError, ValueError) as exc:
+            _emit({"error": "invalid_search_input", "message": str(exc)}, stream=sys.stderr)
+            return 2
+        _emit({"query": args.query, "count": len(results), "results": results})
         return 0 if results else 1
     if args.command == "list":
         entries = list_playbooks()
-        print(json.dumps({"count": len(entries), "playbooks": entries},
-                         indent=2, ensure_ascii=False))
+        _emit({"count": len(entries), "playbooks": entries})
         return 0
     if args.command == "policy":
-        print(json.dumps(corpus_policy(), indent=2, ensure_ascii=False))
+        _emit(corpus_policy())
         return 0
     parser.error("Unknown command")
     return 2
