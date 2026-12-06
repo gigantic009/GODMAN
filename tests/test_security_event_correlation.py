@@ -72,6 +72,13 @@ class CorrelationTests(unittest.TestCase):
             {"a1", "a2", "b1", "b2"},
         )
 
+    def test_missing_host_events_are_not_grouped_together(self):
+        result = correlate_events([
+            {"timestamp": "2026-12-06T01:00:00Z", "category": "a"},
+            {"timestamp": "2026-12-06T01:01:00Z", "category": "b", "host": ""},
+        ])
+        self.assertEqual(result, [])
+
     def test_event_count_is_bounded(self):
         with self.assertRaises(ValueError):
             correlate_events(iter({} for _ in range(10_001)))
