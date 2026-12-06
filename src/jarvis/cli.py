@@ -136,7 +136,13 @@ def main() -> None:
             print("\nAvailable local tools: analyze_security_log, inspect_file_static, sha256_workspace_file, collect_windows_security_posture, inspect_zip_safety")
             print("Testing policy: authorized assets and isolated labs only.")
             continue
-        if raw == "/checkup":\n            try:\n                print(json.dumps(run_endpoint_checkup(), indent=2, ensure_ascii=False))\n            except Exception as exc:\n                print(f"Endpoint checkup unavailable: {type(exc).__name__}: {exc}")\n            continue\n        if raw == "/events":
+        if raw == "/checkup":
+            try:
+                print(json.dumps(run_endpoint_checkup(), indent=2, ensure_ascii=False))
+            except Exception as exc:
+                print(f"Endpoint checkup unavailable: {type(exc).__name__}: {exc}")
+            continue
+        if raw == "/events":
             try:
                 print(json.dumps(registry.execute("collect_windows_security_events"), indent=2, ensure_ascii=False))
             except Exception as exc:
