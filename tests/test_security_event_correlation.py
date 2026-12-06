@@ -48,6 +48,23 @@ class CorrelationTests(unittest.TestCase):
         self.assertEqual(len(result), 2)
         self.assertEqual([cluster["event_count"] for cluster in result], [2, 2])
 
+    def test_interleaved_hosts_preserve_all_evidence(self):
+        result = correlate_events([
+            event(0, "a", "pc1", "1"), event(1, "a", "pc2", "2"),
+            event(2, "b", "pc1", "3"), event(3, "b", "pc2", "4"),
+        ], window_seconds=300)
+        self.assertEqual({cluster["host"] for cluster in result}, {"pc1", "pc2"})
+        self.assertEqual(sorted(e["event_id"] for cluster in result for e in cluster["evidence"]),
+                         ["1", "2", "3", "4"])
+
+    def test_missing_or_blank_host_is_not_correlated(self):
+        result = correlate_events([
+            {"timestamp": "2026-12-06T01:00:00Z", "category": "a"},
+            {"timestamp": "2026-12-06T01:01:00Z", "category": "b", "host": ""},
+            event(2, "c", "known", "3"),
+        ])
+        self.assertEqual(result, [])
+
     def test_window_validation(self):
         for value in (0, 86401, True, "900"):
             with self.assertRaises(ValueError):
