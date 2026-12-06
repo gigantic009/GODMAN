@@ -27,6 +27,20 @@ class DefensivePlaybookTests(unittest.TestCase):
         self.assertEqual(search_playbooks(""), [])
         self.assertLessEqual(len(search_playbooks("web", limit=100)), 20)
 
+    def test_search_rejects_invalid_query_and_limit_types(self):
+        for query in (None, [], {}):
+            with self.subTest(query=query):
+                with self.assertRaises(TypeError):
+                    search_playbooks(query)
+        for limit in (True, "5", 1.5, None):
+            with self.subTest(limit=limit):
+                with self.assertRaises(TypeError):
+                    search_playbooks("web", limit=limit)
+        for limit in (0, -1, 21):
+            with self.subTest(limit=limit):
+                with self.assertRaises(ValueError):
+                    search_playbooks("web", limit=limit)
+
     def test_valid_corpus_metadata(self):
         entry = CorpusEntry(
             name="synthetic-inputs.txt", category="input-validation",
