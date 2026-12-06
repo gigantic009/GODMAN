@@ -25,6 +25,7 @@ class Evidence:
 _SEVERITY = {"critical": 40, "high": 30, "medium": 20, "low": 10, "info": 0}
 _CONFIDENCE = {"high": 1.0, "medium": 0.65, "low": 0.35}
 _EXPOSURE = {"internet": 1.25, "internal": 1.0, "local": 0.75, "unknown": 1.0}
+_MAX_REPORT_RECORDS = 10_000
 
 
 def validate_evidence(item: Evidence) -> list[str]:
@@ -82,7 +83,11 @@ def triage_evidence(item: Evidence) -> dict:
 
 def build_report(items: Iterable[Evidence]) -> dict:
     """Create a deterministic JSON-friendly triage report from supplied evidence."""
-    results = [triage_evidence(item) for item in items]
+    results = []
+    for count, item in enumerate(items, start=1):
+        if count > _MAX_REPORT_RECORDS:
+            raise ValueError(f"report exceeds safety limit ({_MAX_REPORT_RECORDS} evidence records)")
+        results.append(triage_evidence(item))
     valid = [result["finding"] for result in results if result["valid"]]
     valid.sort(key=lambda finding: (-finding["risk_score"], finding["asset"], finding["finding_type"]))
     return {
