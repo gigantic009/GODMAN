@@ -50,6 +50,23 @@ class EvidenceTriageTests(unittest.TestCase):
     def test_rejects_oversized_fields(self):
         self.assertTrue(validate_evidence(self.evidence(observation="x" * 4001)))
 
+    def test_unhashable_enum_values_are_rejected(self):
+        for field, value in (
+            ("severity", []), ("severity", {}),
+            ("confidence", []), ("confidence", {}),
+            ("exposure", []), ("exposure", {}),
+            ("severity", None), ("confidence", None), ("exposure", None),
+        ):
+            with self.subTest(field=field, value=value):
+                result = triage_evidence(self.evidence(**{field: value}))
+                self.assertFalse(result["valid"])
+                self.assertIsNone(result["finding"])
+                self.assertTrue(result["errors"])
+
+    def test_report_record_count_is_bounded(self):
+        with self.assertRaises(ValueError):
+            build_report(self.evidence() for _ in range(10_001))
+
 
 if __name__ == "__main__":
     unittest.main()
