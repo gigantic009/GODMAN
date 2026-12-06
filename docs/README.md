@@ -15,6 +15,7 @@ Use this page to find project documentation by topic.
 - [Defensive threat model](DEFENSIVE_THREAT_MODEL.md)
 - [Autonomous defence architecture](AUTONOMOUS_DEFENCE_ARCHITECTURE.md)
 - [Open-source integrations](OPEN_SOURCE_SECURITY_INTEGRATIONS.md)
+- [Defensive playbook engine](DEFENSIVE_PLAYBOOK_ENGINE.md) — offline playbook search, safe corpus metadata validation and content hashing.
 - [Security policy](SECURITY.md)
 - [Windows firewall milestone](WINDOWS_FIREWALL_MILESTONE.md)
 - [Windows first checkup](WINDOWS_FIRST_CHECKUP.md)
