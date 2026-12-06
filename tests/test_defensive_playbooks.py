@@ -70,6 +70,33 @@ class DefensivePlaybookTests(unittest.TestCase):
         self.assertEqual(policy["payload_execution"], "not supported")
         self.assertNotIn("credential-attack", policy["allowed_categories"])
 
+    def test_rejects_malformed_runtime_types_without_crashing(self):
+        valid = dict(
+            name="fixture.txt", category="input-validation",
+            source="local:fixture", sha256="a" * 64, size_bytes=10,
+            allowed_use="local-fixture-only", reviewed=True,
+        )
+        malformed = [
+            {"name": []}, {"category": []}, {"source": None},
+            {"sha256": {}}, {"allowed_use": []}, {"reviewed": "yes"},
+            {"size_bytes": True},
+        ]
+        for change in malformed:
+            values = dict(valid)
+            values.update(change)
+            with self.subTest(change=change):
+                result = validate_corpus_entry(CorpusEntry(**values))
+                self.assertFalse(result["valid"])
+                self.assertTrue(result["errors"])
+
+    def test_rejects_non_record_and_non_bytes_hash_input(self):
+        self.assertFalse(validate_corpus_entry({})["valid"])
+        for value in (None, "text", bytearray(b"x")):
+            with self.subTest(value=type(value).__name__):
+                with self.assertRaises(TypeError):
+                    hash_test_corpus(value)
+
+
 
 if __name__ == "__main__":
     unittest.main()
