@@ -143,25 +143,32 @@ def search_playbooks(query: str, limit: int = 5) -> list[dict]:
 
 def validate_corpus_entry(entry: CorpusEntry) -> dict:
     """Validate corpus metadata and permitted category; does not open or execute data."""
+    if not isinstance(entry, CorpusEntry):
+        return {"valid": False, "errors": ["entry must be a CorpusEntry record"],
+                "reviewed": False, "execution": "never", "network_activity": "never"}
     errors = []
-    if not entry.name or len(entry.name) > 120 or "/" in entry.name or "\\" in entry.name:
+    if not isinstance(entry.name, str) or not entry.name.strip() or len(entry.name) > 120 or "/" in entry.name or "\\" in entry.name:
         errors.append("name must be a short plain filename or dataset label")
-    if entry.category not in _ALLOWED_CATEGORIES:
+    if not isinstance(entry.category, str) or entry.category not in _ALLOWED_CATEGORIES:
         errors.append("category is not on the defensive corpus allow-list")
-    if not entry.source.startswith(("https://", "file://", "local:")):
+    if not isinstance(entry.source, str) or not entry.source.startswith(("https://", "file://", "local:")):
         errors.append("source must identify HTTPS provenance or an explicitly local source")
-    if not _SHA256_RE.fullmatch(entry.sha256):
+    if not isinstance(entry.sha256, str) or not _SHA256_RE.fullmatch(entry.sha256):
         errors.append("sha256 must be exactly 64 hexadecimal characters")
-    if not isinstance(entry.size_bytes, int) or entry.size_bytes < 0 or entry.size_bytes > _MAX_CORPUS_BYTES:
+    if isinstance(entry.size_bytes, bool) or not isinstance(entry.size_bytes, int) or entry.size_bytes < 0 or entry.size_bytes > _MAX_CORPUS_BYTES:
         errors.append(f"size_bytes must be between 0 and {_MAX_CORPUS_BYTES}")
-    if entry.allowed_use not in {"local-fixture-only", "offline-parser-tests", "defensive-pattern-matching"}:
+    if not isinstance(entry.allowed_use, str) or entry.allowed_use not in {"local-fixture-only", "offline-parser-tests", "defensive-pattern-matching"}:
         errors.append("allowed_use must be a recognized defensive-only use")
-    return {"valid": not errors, "errors": errors, "reviewed": bool(entry.reviewed),
+    if not isinstance(entry.reviewed, bool):
+        errors.append("reviewed must be a boolean")
+    return {"valid": not errors, "errors": errors, "reviewed": entry.reviewed if isinstance(entry.reviewed, bool) else False,
             "execution": "never", "network_activity": "never"}
 
 
 def hash_test_corpus(data: bytes) -> str:
     """Compute a content digest for provenance; the data is never interpreted."""
+    if not isinstance(data, bytes):
+        raise TypeError("data must be bytes")
     if len(data) > _MAX_CORPUS_BYTES:
         raise ValueError(f"Corpus data exceeds {_MAX_CORPUS_BYTES} bytes.")
     return hashlib.sha256(data).hexdigest()
