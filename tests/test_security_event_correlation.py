@@ -61,7 +61,18 @@ class CorrelationTests(unittest.TestCase):
         self.assertNotIn("secret", str(result))
         self.assertNotIn("payload", str(result))
 
-    def test_interleaved_hosts_do_not_lose_events(self):\n        result = correlate_events([\n            event(0, "a", "pc1", "a1"), event(1, "x", "pc2", "b1"),\n            event(2, "b", "pc1", "a2"), event(3, "y", "pc2", "b2"),\n        ], window_seconds=300)\n        self.assertEqual({cluster["host"] for cluster in result}, {"pc1", "pc2"})\n\n    def test_event_count_is_bounded(self):
+    def test_interleaved_hosts_do_not_lose_events(self):
+        result = correlate_events([
+            event(0, "a", "pc1", "a1"), event(1, "x", "pc2", "b1"),
+            event(2, "b", "pc1", "a2"), event(3, "y", "pc2", "b2"),
+        ], window_seconds=300)
+        self.assertEqual({cluster["host"] for cluster in result}, {"pc1", "pc2"})
+        self.assertEqual(
+            {e["event_id"] for cluster in result for e in cluster["evidence"]},
+            {"a1", "a2", "b1", "b2"},
+        )
+
+    def test_event_count_is_bounded(self):
         with self.assertRaises(ValueError):
             correlate_events(iter({} for _ in range(10_001)))
 
