@@ -182,3 +182,28 @@ and recovery path are mandatory.
 - [ ] Implement temporary, expiring, allow-listed block proposals with self-lockout protection and rollback
 - [ ] Add secure owner-only remote status access with MFA and default read-only permissions
 - [ ] Add trusted threat-intelligence updater with provenance, signature verification, freshness, tests, and rollback
+
+
+## Integration gate — 6 December 2026
+
+The defensive-core and analyst foundations are proposed across separate open pull requests. A feature described in a PR is not part of the default-branch product until merged and verified. Do not describe the combined pipeline as operational yet.
+
+### Integration sequence and acceptance criteria
+
+1. **Defensive core (PR #1):** review current head and required CI before merging. Its reported 80-test Python 3.10–3.12 matrix applies to the cited commit, not automatically to later branch changes. Native collector readiness remains out of scope.
+2. **Correlation (PR #2 and follow-up PR #8):** verify host partitioning, ordering, cluster boundaries, duplicates, malformed input, caps and evidence sanitization. Run focused and full tests; ensure the host-isolation fix is in the reviewed head.
+3. **Playbooks (PR #5/#6):** validate corpus provenance/hash/size/category and search output; keep CLI offline, deterministic and non-executing.
+4. **Evidence triage (PR #7):** test strict finding/evidence schemas, ordering, bounded input and explicit labels distinguishing observations, hypotheses and heuristic scores.
+5. **Health/coverage gates (PR #3/#9):** implement only once telemetry source contracts exist. Report unavailable/stale sensors as visibility gaps; never infer “clean” from an empty finding set.
+6. **End-to-end analyst flow:** synthetic fixture → normalized event → deterministic detection/correlation → evidence-linked finding → coverage annotation → offline playbook suggestion → report export. No response action in this path.
+
+### Merge/release gate
+
+- Re-fetch each PR head and diff; don't rely on historical descriptions or assumed numbering.
+- Resolve duplicate/overlapping proposals before merging; prefer one cohesive implementation and tests over parallel abstractions.
+- Run focused tests, full unittest discovery, compileall, CI matrix, schema/boundary, privacy/redaction and safe adversarial-input checks.
+- Document tests not run, platform limitations and false-positive/false-negative risks.
+- Require disposable Windows VM integration evidence before continuous native collection or system-changing response.
+- Preserve default-deny policy, owner approval for high-impact actions, rollback and kill switch.
+
+**Release status:** integration pending. No complete operational defensive pipeline claim is valid until these gates are met.
