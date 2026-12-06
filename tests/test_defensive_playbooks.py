@@ -40,6 +40,13 @@ class DefensivePlaybookTests(unittest.TestCase):
             with self.subTest(limit=limit):
                 self.assertLessEqual(len(search_playbooks("web", limit=limit)), 20)
 
+    def test_search_rejects_excessive_query_length_and_term_count(self):
+        with self.assertRaises(ValueError):
+            search_playbooks("x" * 4097)
+        with self.assertRaises(ValueError):
+            search_playbooks(" ".join(f"term{i}" for i in range(65)))
+        self.assertTrue(search_playbooks("SSRF redirect"))
+
     def test_valid_corpus_metadata(self):
         entry = CorpusEntry(
             name="synthetic-inputs.txt", category="input-validation",

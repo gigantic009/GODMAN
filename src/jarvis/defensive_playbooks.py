@@ -114,6 +114,8 @@ class CorpusEntry:
 
 _ALLOWED_CATEGORIES = {"url-path-test", "input-validation", "protocol-parser", "synthetic-secret-detection", "fuzz-seed"}
 _MAX_CORPUS_BYTES = 5 * 1024 * 1024
+_MAX_QUERY_CHARS = 4096
+_MAX_QUERY_TERMS = 64
 _SHA256_RE = re.compile(r"^[a-fA-F0-9]{64}$")
 
 
@@ -126,10 +128,14 @@ def search_playbooks(query: str, limit: int = 5) -> list[dict]:
     """Search titles, IDs, categories, summaries and defensive text offline."""
     if not isinstance(query, str):
         raise TypeError("query must be a string")
+    if len(query) > _MAX_QUERY_CHARS:
+        raise ValueError(f"query exceeds {_MAX_QUERY_CHARS} characters")
     if isinstance(limit, bool) or not isinstance(limit, int):
         raise TypeError("limit must be an integer")
     limit = max(1, min(limit, 20))
     terms = {term.lower() for term in re.findall(r"[a-z0-9.-]+", query.lower()) if len(term) > 1}
+    if len(terms) > _MAX_QUERY_TERMS:
+        raise ValueError(f"query contains more than {_MAX_QUERY_TERMS} distinct search terms")
     if not terms:
         return []
     scored = []
