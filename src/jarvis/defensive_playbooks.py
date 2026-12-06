@@ -124,10 +124,15 @@ def list_playbooks() -> list[dict]:
 
 def search_playbooks(query: str, limit: int = 5) -> list[dict]:
     """Search titles, IDs, categories, summaries and defensive text offline."""
+    if not isinstance(query, str):
+        raise TypeError("query must be a string")
+    if isinstance(limit, bool) or not isinstance(limit, int):
+        raise TypeError("limit must be an integer")
+    if not 1 <= limit <= 20:
+        raise ValueError("limit must be between 1 and 20")
     terms = {term.lower() for term in re.findall(r"[a-z0-9.-]+", query.lower()) if len(term) > 1}
     if not terms:
         return []
-    limit = max(1, min(int(limit), 20))
     scored = []
     for item in _PLAYBOOKS:
         haystack = " ".join((item.playbook_id, item.title, item.category, item.summary,
