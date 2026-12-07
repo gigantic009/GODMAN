@@ -51,6 +51,12 @@ class EvidenceCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertNotIn("Traceback", result.stderr)
 
+    def test_rejects_deeply_nested_json_without_traceback(self):
+        result = self.run_cli("[" * 2000 + "]" * 2000)
+        self.assertEqual(result.returncode, 2)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(json.loads(result.stderr)["error"], "input_read_error")
+
     def test_rejects_oversized_file(self):
         result = self.run_cli(json.dumps(["x" * (5 * 1024 * 1024)]))
         self.assertEqual(result.returncode, 2)
