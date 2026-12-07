@@ -33,6 +33,20 @@ class EvidenceCliTests(unittest.TestCase):
         self.assertEqual(report["valid_count"], 1)
         self.assertEqual(report["findings"][0]["asset"], "fixture.local")
 
+    def test_unicode_report_is_ascii_escaped_and_round_trips(self):
+        observation = "Suspicious process — café 🛡️"
+        payload = json.dumps([{
+            "finding_type": "misconfiguration", "asset": "fixture.local",
+            "observation": observation, "evidence_ref": "fixture:unicode",
+            "severity": "high", "confidence": "medium", "exposure": "local",
+        }], ensure_ascii=False)
+        result = self.run_cli(payload)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # JSON output must be representable by legacy Windows stdout code pages.
+        result.stdout.encode("ascii")
+        report = json.loads(result.stdout)
+        self.assertEqual(report["findings"][0]["observation"], observation)
+
     def test_invalid_evidence_returns_report_and_nonzero(self):
         payload = json.dumps([{"finding_type": "", "asset": "a", "observation": "x", "evidence_ref": "r"}])
         result = self.run_cli(payload)
