@@ -42,7 +42,7 @@ def main() -> int:
             return _error("input_too_large", f"Input exceeds {_MAX_INPUT_BYTES} bytes.")
         raw = raw_bytes.decode("utf-8")
         payload = json.loads(raw)
-    except (OSError, UnicodeError, json.JSONDecodeError, RecursionError) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError, RecursionError, ValueError) as exc:
         # Deeply nested JSON can exhaust the decoder's recursion limit. Treat it
         # as invalid input rather than allowing an unhandled traceback.
         return _error("input_read_error", str(exc))
