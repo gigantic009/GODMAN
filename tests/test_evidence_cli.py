@@ -57,6 +57,12 @@ class EvidenceCliTests(unittest.TestCase):
         self.assertNotIn("Traceback", result.stderr)
         self.assertEqual(json.loads(result.stderr)["error"], "input_read_error")
 
+    def test_rejects_integer_exceeding_python_json_digit_limit(self):
+        result = self.run_cli("[" + ("9" * 5000) + "]")
+        self.assertEqual(result.returncode, 2)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(json.loads(result.stderr)["error"], "input_read_error")
+
     def test_rejects_oversized_file(self):
         result = self.run_cli(json.dumps(["x" * (5 * 1024 * 1024)]))
         self.assertEqual(result.returncode, 2)
