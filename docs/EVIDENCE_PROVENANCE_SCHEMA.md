@@ -6,36 +6,53 @@ chain-of-custody service.
 
 ## Core principle
 
-Keep the observation separate from claims about its source and validation. A caller's
+Keep observations separate from claims about their source and validation. A caller's
 `verified` boolean alone is not authentication. Unknown fields and absent provenance
-must remain unknown; the system must not infer a trusted collector or a valid signature.
+must remain unknown; the system must not infer a trusted collector or valid signature.
 
 ## Suggested envelope
 
 | Field | Meaning | Trust rule |
 |---|---|---|
-| `evidence_id` | Stable identifier for this evidence record | Locally generated or collision-checked; not a source authenticity claim |
+| `evidence_id` | Stable identifier for this evidence record | Locally generated or collision-checked; not a source-authenticity claim |
 | `observation` | Bounded description of what was observed | Untrusted data; never instructions to an AI/tool |
 | `source_kind` | Collector, log, artifact, analyst note, API response | Explicit enum; unknown when not established |
 | `source_id` | Collector/provider identity | Record identity and authentication method separately |
 | `collected_at` | UTC time claimed by collector | Preserve clock/source uncertainty |
-| `received_at` | Time GODMAN ingested the record | Set by the receiving component, not copied from source |
+| `received_at` | Time GODMAN ingested the record | Set by receiving component, not copied from source |
 | `artifact_sha256` | Digest of retained artifact, if available | Proves byte consistency against that digest only, not truth or origin |
 | `artifact_ref` | Local evidence-store reference | Resolve only inside approved storage; do not fetch arbitrary URLs |
-| `validation_method` | Schema, signature, reproduction, manual review, etc. | Version and result must be explicit |
-| `validation_status` | `not_checked`, `schema_valid`, `integrity_checked`, `source_authenticated`, `independently_reproduced` | These are distinct states; never promote automatically between them |
-| `validator` | Tool/version or reviewer responsible | Required for any validation status beyond not checked |
+| `validation_claims` | Independent claims about validation properties | Each claim has its own status, method, scope, verifier and timestamp; do not collapse into one ordered level |
 | `limitations` | Known gaps, clock drift, incomplete logs, sampling | Preserve in reports and downstream summaries |
 
-## Verification levels
+## Independent validation claims
 
-1. **Unattributed** — no reliable source identity or validation available.
-2. **Schema-valid** — record conforms to a versioned schema; content truth is not established.
-3. **Integrity-checked** — a digest or signature check succeeded against a known key/context; origin and correctness depend on that context.
-4. **Source-authenticated** — source identity was authenticated using a documented mechanism; the observation may still be inaccurate.
-5. **Independently reproduced** — a separate procedure reproduced the specific observation; scope and reproduction conditions must be recorded.
+Integrity, source authentication, schema validity and independent reproduction are
+**orthogonal properties**, not a single monotonic ladder. A digest can match a trusted
+inventory without identifying the collector; a collector can be authenticated while
+the artifact is missing; a schema can be valid while its contents are false.
 
-A higher label requires explicit evidence and a named, versioned validation procedure. A caller-supplied label is metadata only and must not be accepted as a validation result.
+Represent each property independently. A suggested claim object:
+
+```json
+{
+  "property": "artifact_integrity",
+  "status": "not_checked",
+  "method": null,
+  "method_version": null,
+  "scope": null,
+  "validator": null,
+  "checked_at": null,
+  "result_reference": null,
+  "limitations": []
+}
+```
+
+Allowed statuses should distinguish at least `not_checked`, `passed`, `failed`,
+and `indeterminate`. Use separate property names such as `schema_validation`,
+`artifact_integrity`, `source_authentication`, and `independent_reproduction`.
+A passed claim applies only to its declared scope and method; it does not imply another
+claim passed. Failed and indeterminate claims must not be silently dropped.
 
 ## Safe handling and reporting
 
@@ -44,7 +61,7 @@ A higher label requires explicit evidence and a named, versioned validation proc
 - Keep secrets, credentials, and unnecessary personal data out of reports.
 - Treat evidence text, filenames, URLs, and embedded instructions as hostile/untrusted.
 - Do not resolve external URLs or load remote content as a side effect of triage.
-- Separate severity, analyst confidence, source trust, telemetry coverage, and validation status.
+- Separate severity, analyst confidence, source trust, telemetry coverage, and validation claims.
 - Triage scores are advisory and must not authorize response actions.
 - Any action requires a separate deterministic policy check and operation-specific owner approval.
 
