@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime, timezone, timedelta
 
 from src.jarvis.security_event_correlation import correlate_events
 
@@ -80,6 +81,31 @@ class CorrelationTests(unittest.TestCase):
             event(1, prefix + "B", "pc"),
         ])
         self.assertEqual(result, [])
+
+    def test_dense_single_category_input_keeps_linear_window_advancement(self):
+        base = datetime(2026, 12, 6, tzinfo=timezone.utc)
+        events = [
+            {"timestamp": (base + timedelta(seconds=i)).isoformat(),
+             "category": "routine", "host": "pc", "event_id": str(i)}
+            for i in range(10_000)
+        ]
+        # The bounded 10k input must complete without repeatedly rescanning
+        # every overlapping same-category window; no cluster is expected.
+        self.assertEqual(correlate_events(events, window_seconds=900), [])
+
+    def test_late_category_can_correlate_with_trailing_dense_events(self):
+        base = datetime(2026, 12, 6, tzinfo=timezone.utc)
+        events = [
+            {"timestamp": (base + timedelta(seconds=i)).isoformat(),
+             "category": "routine", "host": "pc", "event_id": str(i)}
+            for i in range(1000)
+        ]
+        events.append({
+            "timestamp": (base + timedelta(seconds=1000)).isoformat(),
+            "category": "alert", "host": "pc", "event_id": "late",
+        })
+        result = correlate_events(events, window_seconds=900)
+        self.assertTrue(any("alert" in cluster["categories"] for cluster in result))
 
     def test_window_validation(self):
         for value in (0, 86401, True, "900"):
