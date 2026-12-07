@@ -65,6 +65,22 @@ class CorrelationTests(unittest.TestCase):
         ])
         self.assertEqual(result, [])
 
+    def test_oversized_hosts_are_rejected_not_truncated_into_collisions(self):
+        prefix = "h" * 160
+        result = correlate_events([
+            event(0, "login", prefix + "hostA"),
+            event(1, "alert", prefix + "hostB"),
+        ])
+        self.assertEqual(result, [])
+
+    def test_oversized_categories_are_rejected_not_truncated_into_diversity(self):
+        prefix = "category" + ("x" * 72)
+        result = correlate_events([
+            event(0, prefix + "A", "pc"),
+            event(1, prefix + "B", "pc"),
+        ])
+        self.assertEqual(result, [])
+
     def test_window_validation(self):
         for value in (0, 86401, True, "900"):
             with self.assertRaises(ValueError):
