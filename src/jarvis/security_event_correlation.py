@@ -100,7 +100,11 @@ def correlate_events(events: Iterable[dict[str, Any]], window_seconds: int = 900
                 })
                 index = end
             else:
-                index += 1
+                # Advance to the end of the scanned window, retaining its last
+                # event as the next anchor so a later category can still join
+                # the trailing events. Advancing by one rescans dense benign
+                # same-category windows quadratically (up to 10,000 input rows).
+                index = max(index + 1, end - 1)
 
     clusters.sort(key=lambda item: (item["start"], item["host"], item["end"]))
     return clusters
