@@ -34,9 +34,13 @@ def main() -> int:
     try:
         if not path.is_file():
             return _error("invalid_input_file", "Input must be a regular local file.")
-        if path.stat().st_size > _MAX_INPUT_BYTES:
+        # Read at most the configured cap plus one byte to avoid stat/read TOCTOU
+        # and prevent a replaced or growing file from causing unbounded allocation.
+        with path.open("rb") as stream:
+            raw_bytes = stream.read(_MAX_INPUT_BYTES + 1)
+        if len(raw_bytes) > _MAX_INPUT_BYTES:
             return _error("input_too_large", f"Input exceeds {_MAX_INPUT_BYTES} bytes.")
-        raw = path.read_text(encoding="utf-8")
+        raw = raw_bytes.decode("utf-8")
         payload = json.loads(raw)
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         return _error("input_read_error", str(exc))
