@@ -5,6 +5,10 @@ from datetime import datetime, timezone
 from typing import Any, Iterable
 
 MAX_EVENTS = 10_000
+MAX_HOST_LENGTH = 160
+MAX_CATEGORY_LENGTH = 80
+MAX_SOURCE_LENGTH = 80
+MAX_EVENT_ID_LENGTH = 120
 
 
 def _parse_time(value: Any) -> datetime | None:
@@ -22,8 +26,9 @@ def _parse_time(value: Any) -> datetime | None:
 def correlate_events(events: Iterable[dict[str, Any]], window_seconds: int = 900) -> list[dict[str, Any]]:
     """Return bounded, non-overlapping same-host clusters; never a threat verdict.
 
-    Events without a stable host identity are deliberately excluded: correlating
-    them under a shared 'unknown' value would manufacture an association.
+    Events without stable bounded identity fields are deliberately excluded.
+    Identity values are rejected when oversized, never truncated: truncation can
+    merge distinct hosts/categories or make evidence identifiers collide.
     """
     if isinstance(window_seconds, bool) or not isinstance(window_seconds, int):
         raise ValueError("window_seconds must be an integer")
@@ -37,22 +42,30 @@ def correlate_events(events: Iterable[dict[str, Any]], window_seconds: int = 900
         if not isinstance(event, dict):
             continue
         timestamp = _parse_time(event.get("timestamp"))
-        category = event.get("category")
+        category_value = event.get("category")
         host_value = event.get("host")
-        if timestamp is None or not isinstance(category, str) or not category.strip():
+        if timestamp is None or not isinstance(category_value, str) or not category_value.strip():
             continue
         if not isinstance(host_value, str) or not host_value.strip():
             continue
 
-        host = host_value.strip()[:160]
+        host = host_value.strip()
+        category = category_value.strip().lower()
         source = event.get("source", "unspecified")
         event_id = event.get("event_id", "")
+        if len(host) > MAX_HOST_LENGTH or len(category) > MAX_CATEGORY_LENGTH:
+            continue
+        if isinstance(source, str) and len(source) > MAX_SOURCE_LENGTH:
+            continue
+        if isinstance(event_id, str) and len(event_id) > MAX_EVENT_ID_LENGTH:
+            continue
+
         record = {
             "timestamp": timestamp.isoformat(),
-            "category": category.strip().lower()[:80],
+            "category": category,
             "host": host,
-            "source": source[:80] if isinstance(source, str) else "unspecified",
-            "event_id": event_id[:120] if isinstance(event_id, str) else "",
+            "source": source if isinstance(source, str) else "unspecified",
+            "event_id": event_id if isinstance(event_id, str) else "",
         }
         by_host.setdefault(host, []).append((timestamp, record))
 
