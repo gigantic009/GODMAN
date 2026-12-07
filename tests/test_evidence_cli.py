@@ -52,7 +52,9 @@ class EvidenceCliTests(unittest.TestCase):
         self.assertNotIn("Traceback", result.stderr)
 
     def test_rejects_deeply_nested_json_without_traceback(self):
-        result = self.run_cli("[" * 2000 + "]" * 2000)
+        # 10,000 nested arrays exceed the stdlib decoder recursion depth on
+        # supported CPython versions and exercise the RecursionError handler.
+        result = self.run_cli("[" * 10000 + "]" * 10000)
         self.assertEqual(result.returncode, 2)
         self.assertNotIn("Traceback", result.stderr)
         self.assertEqual(json.loads(result.stderr)["error"], "input_read_error")
