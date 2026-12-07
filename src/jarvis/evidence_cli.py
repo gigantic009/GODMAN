@@ -68,7 +68,9 @@ def main() -> int:
         report = build_report(records)
     except (TypeError, ValueError) as exc:
         return _error("triage_error", str(exc))
-    print(json.dumps(report, indent=2, ensure_ascii=False))
+    # ASCII-escaped JSON is portable to redirected Windows stdout using legacy
+    # code pages; consumers still recover the original Unicode via json.loads.
+    print(json.dumps(report, indent=2, ensure_ascii=True))
     return 0 if report["rejected_count"] == 0 else 1
 
 
