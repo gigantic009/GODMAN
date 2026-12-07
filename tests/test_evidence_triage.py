@@ -43,6 +43,16 @@ class EvidenceTriageTests(unittest.TestCase):
         self.assertGreaterEqual(report["findings"][0]["risk_score"], report["findings"][1]["risk_score"])
         self.assertIn("No network", report["scope_note"])
 
+    def test_verified_flag_is_explicitly_caller_asserted(self):
+        result = triage_evidence(self.evidence(verified=True))
+        finding = result["finding"]
+        self.assertEqual(
+            finding["evidence_status"], "caller-marked verified observation"
+        )
+        self.assertIn("not authenticated", finding["limitations"])
+        report = build_report([self.evidence(verified=True)])
+        self.assertIn("not independently authenticated", report["scope_note"])
+
     def test_unverified_evidence_is_labeled(self):
         result = triage_evidence(self.evidence(verified=False))
         self.assertEqual(result["finding"]["evidence_status"], "unverified observation")

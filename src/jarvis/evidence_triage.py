@@ -19,6 +19,7 @@ class Evidence:
     confidence: str = "medium"
     exposure: str = "unknown"
     remediation: str = ""
+    # This is an analyst/caller assertion; this module does not authenticate it.
     verified: bool = False
 
 
@@ -75,8 +76,15 @@ def triage_evidence(item: Evidence) -> dict:
             **asdict(item),
             "priority": priority,
             "risk_score": score,
-            "evidence_status": "verified observation" if item.verified else "unverified observation",
-            "limitations": "Score is a triage aid, not a CVSS calculation or proof of exploitability. Confirm asset context, impact and evidence independently.",
+            "evidence_status": (
+                "caller-marked verified observation" if item.verified
+                else "unverified observation"
+            ),
+            "limitations": (
+                "The verified flag is supplied by the caller and is not authenticated "
+                "by this module. Score is a triage aid, not a CVSS calculation or proof "
+                "of exploitability. Confirm asset context, impact and evidence independently."
+            ),
         },
     }
 
@@ -97,5 +105,9 @@ def build_report(items: Iterable[Evidence]) -> dict:
         "rejected_count": len(results) - len(valid),
         "findings": valid,
         "validation_errors": [result["errors"] for result in results if not result["valid"]],
-        "scope_note": "Only caller-supplied observations were analyzed. No network, endpoint, repository, or live target was scanned.",
+        "scope_note": (
+            "Only caller-supplied observations were analyzed. No network, endpoint, "
+            "repository, or live target was scanned. The caller's verification labels "
+            "are not independently authenticated."
+        ),
     }
