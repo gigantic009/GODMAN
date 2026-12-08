@@ -107,6 +107,22 @@ class CorrelationTests(unittest.TestCase):
         result = correlate_events(events, window_seconds=900)
         self.assertTrue(any("alert" in cluster["categories"] for cluster in result))
 
+    def test_malformed_provenance_and_event_ids_are_rejected(self):
+        for field in ("source", "event_id"):
+            for value in (None, 7, [], {}, ""):
+                first = {**event(0, "login", event_id="a"), field: value}
+                second = {**event(1, "alert", event_id="b"), field: value}
+                self.assertEqual(correlate_events([first, second]), [])
+
+    def test_missing_optional_provenance_uses_documented_defaults(self):
+        result = correlate_events([
+            {"timestamp": "2026-12-06T01:00:00Z", "category": "a", "host": "pc"},
+            {"timestamp": "2026-12-06T01:01:00Z", "category": "b", "host": "pc"},
+        ])
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["evidence"][0]["source"], "unspecified")
+        self.assertEqual(result[0]["evidence"][0]["event_id"], "")
+
     def test_window_validation(self):
         for value in (0, 86401, True, "900"):
             with self.assertRaises(ValueError):
