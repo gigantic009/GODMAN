@@ -41,12 +41,13 @@ def assess_telemetry_health(
             continue
         source_id = source.get("source_id")
         age_limit = source.get("max_age_seconds")
-        if (not isinstance(source_id, str) or not source_id.strip()
-                or len(source_id) > MAX_SOURCE_ID_LENGTH
-                or isinstance(age_limit, bool) or not isinstance(age_limit, int)
+        if (isinstance(age_limit, bool) or not isinstance(age_limit, int)
                 or age_limit < 1 or age_limit > 31_536_000):
+            raise ValueError("max_age_seconds must be an integer between 1 and 31536000")
+        if (not isinstance(source_id, str) or not source_id.strip()
+                or len(source_id) > MAX_SOURCE_ID_LENGTH):
             results.append({"source_id": source_id if isinstance(source_id, str) else None,
-                            "status": "unknown", "reason": "invalid source identity or freshness limit"})
+                            "status": "unknown", "reason": "invalid source identity"})
             continue
         if source.get("collection_error"):
             status, reason = "degraded", "collector reports an error"
