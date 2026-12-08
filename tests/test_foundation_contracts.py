@@ -62,11 +62,11 @@ class FoundationContractTests(unittest.TestCase):
         self.assertEqual(policy["network_targets"], "not supported")
         self.assertEqual(policy["payload_execution"], "not supported")
 
-    def test_analyst_cli_search_emits_parseable_json(self):
+    def _run_cli(self, *args):
         env = dict(os.environ)
         env["PYTHONPATH"] = str(ROOT / "src")
-        completed = subprocess.run(
-            [sys.executable, "-m", "jarvis.playbook_cli", "search", "SSRF redirect"],
+        return subprocess.run(
+            [sys.executable, "-m", "jarvis.playbook_cli", *args],
             cwd=ROOT,
             env=env,
             capture_output=True,
@@ -74,10 +74,27 @@ class FoundationContractTests(unittest.TestCase):
             timeout=15,
             check=False,
         )
+
+    def test_analyst_cli_search_emits_parseable_json(self):
+        completed = self._run_cli("search", "SSRF redirect")
         self.assertEqual(completed.returncode, 0, completed.stderr)
         payload = json.loads(completed.stdout)
         self.assertGreater(payload["count"], 0)
         self.assertTrue(payload["results"])
+
+    def test_analyst_cli_no_match_is_json_and_nonzero(self):
+        completed = self._run_cli("search", "zzqv-unmatched-fixture-term")
+        self.assertEqual(completed.returncode, 1)
+        payload = json.loads(completed.stdout)
+        self.assertEqual(payload["count"], 0)
+        self.assertEqual(payload["results"], [])
+
+    def test_analyst_cli_rejects_oversized_query_with_json_error(self):
+        completed = self._run_cli("search", "x" * 4097)
+        self.assertEqual(completed.returncode, 2)
+        payload = json.loads(completed.stderr)
+        self.assertEqual(payload["error"], "invalid_search_input")
+        self.assertIn("exceeds", payload["message"])
 
 
 if __name__ == "__main__":
