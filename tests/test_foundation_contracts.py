@@ -18,18 +18,21 @@ from jarvis.evidence_triage import Evidence, build_report
 
 
 class FoundationContractTests(unittest.TestCase):
-    def test_synthetic_evidence_report_remains_untrusted_and_json_serializable(self):
-        evidence = Evidence(
+    def _evidence(self, asset):
+        return Evidence(
             finding_type="ssrf defensive review",
-            asset="fixture.local",
+            asset=asset,
             observation="Synthetic test observed an unvalidated destination parameter",
-            evidence_ref="fixture:ssrf-001",
+            evidence_ref=f"fixture:ssrf-{asset}",
             severity="high",
             confidence="medium",
             exposure="internal",
             remediation="Add destination allow-list and redirect validation.",
             verified=True,
         )
+
+    def test_synthetic_evidence_report_remains_untrusted_and_json_serializable(self):
+        evidence = self._evidence("fixture.local")
         report = build_report([evidence])
         self.assertEqual(report["input_count"], 1)
         self.assertEqual(report["valid_count"], 1)
@@ -53,6 +56,21 @@ class FoundationContractTests(unittest.TestCase):
         self.assertEqual(report["rejected_count"], 1)
         self.assertEqual(report["findings"], [])
         self.assertTrue(report["validation_errors"])
+
+    def test_generator_input_matches_list_and_report_is_deterministic(self):
+        # Reports must be stable for the same input order/content and must
+        # support one-shot iterables without losing the input count.
+        evidence = [self._evidence("b.fixture"), self._evidence("a.fixture")]
+        expected = build_report(evidence)
+        generated = build_report(item for item in evidence)
+        repeated = build_report(evidence)
+        self.assertEqual(generated, expected)
+        self.assertEqual(repeated, expected)
+        self.assertEqual(expected["input_count"], 2)
+        self.assertEqual(
+            [finding["asset"] for finding in expected["findings"]],
+            ["a.fixture", "b.fixture"],
+        )
 
     def test_playbook_guidance_is_offline_and_has_safety_policy(self):
         results = search_playbooks("SSRF redirect")
