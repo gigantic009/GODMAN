@@ -53,10 +53,13 @@ def correlate_events(events: Iterable[dict[str, Any]], window_seconds: int = 900
         category = category_value.strip().lower()
         source = event.get("source", "unspecified")
         event_id = event.get("event_id", "")
-        # Reject malformed supplied provenance instead of masking it with defaults.
-        if not isinstance(source, str) or not isinstance(event_id, str):
+        # Preserve compatibility for omitted optional fields, but reject values
+        # explicitly supplied with malformed types or blank content.
+        if "source" in event and (not isinstance(source, str) or not source.strip()):
             continue
-        if not source.strip() or not event_id.strip():
+        if "event_id" in event and (not isinstance(event_id, str) or not event_id.strip()):
+            continue
+        if not isinstance(source, str) or not isinstance(event_id, str):
             continue
         if len(host) > MAX_HOST_LENGTH or len(category) > MAX_CATEGORY_LENGTH:
             continue
