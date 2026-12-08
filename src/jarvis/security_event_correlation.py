@@ -73,14 +73,20 @@ def correlate_events(events: Iterable[dict[str, Any]], window_seconds: int = 900
     for host, records in by_host.items():
         records.sort(key=lambda item: (item[0], item[1]["event_id"], item[1]["category"]))
         index = 0
+        end = 0
+        category_counts: dict[str, int] = {}
         while index < len(records):
             start = records[index][0]
-            end = index
+            # Maintain category counts for the current anchored window rather
+            # than rebuilding a set from every overlapping window.
             while end < len(records) and (records[end][0] - start).total_seconds() <= window_seconds:
+                category = records[end][1]["category"]
+                category_counts[category] = category_counts.get(category, 0) + 1
                 end += 1
-            group = [record for _, record in records[index:end]]
-            categories = sorted({record["category"] for record in group})
-            if len(categories) >= 2:
+
+            if len(category_counts) >= 2:
+                group = [record for _, record in records[index:end]]
+                categories = sorted(category_counts)
                 score = min(35, 15 + 10 * (len(categories) - 2) + min(10, len(group)))
                 clusters.append({
                     "host": host,
@@ -99,12 +105,20 @@ def correlate_events(events: Iterable[dict[str, Any]], window_seconds: int = 900
                     "evidence": group,
                 })
                 index = end
+                end = index
+                category_counts.clear()
             else:
-                # Advance to the end of the scanned window, retaining its last
-                # event as the next anchor so a later category can still join
-                # the trailing events. Advancing by one rescans dense benign
-                # same-category windows quadratically (up to 10,000 input rows).
-                index = max(index + 1, end - 1)
+                # Preserve the existing advancement rule, retaining the final
+                # event of a single-category window as the next anchor.
+                next_index = max(index + 1, end - 1)
+                for _, record in records[index:next_index]:
+                    category = record["category"]
+                    remaining = category_counts[category] - 1
+                    if remaining:
+                        category_counts[category] = remaining
+                    else:
+                        del category_counts[category]
+                index = next_index
 
     clusters.sort(key=lambda item: (item["start"], item["host"], item["end"]))
     return clusters
