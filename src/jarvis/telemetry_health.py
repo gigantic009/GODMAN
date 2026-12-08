@@ -1,0 +1,76 @@
+"""Assess defensive telemetry freshness and quality without treating silence as safety."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Iterable, Any
+
+MAX_SOURCES = 1000
+MAX_SOURCE_ID_LENGTH = 160
+
+
+def _utc(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc)
+    except (ValueError, OverflowError):
+        return None
+
+
+def assess_telemetry_health(
+    sources: Iterable[dict[str, Any]], now: str
+) -> dict[str, Any]:
+    """Return per-source visibility state; this is health, not a threat verdict.
+
+    Each source record requires source_id and max_age_seconds. last_event_at may
+    be omitted (no observation); collection_error and schema_valid are optional.
+    Caller-provided values are not authenticated and no collection is performed.
+    """
+    current = _utc(now)
+    if current is None:
+        raise ValueError("now must be a valid ISO-8601 timestamp")
+    results = []
+    for count, source in enumerate(sources, 1):
+        if count > MAX_SOURCES:
+            raise ValueError(f"sources exceeds safety limit ({MAX_SOURCES})")
+        if not isinstance(source, dict):
+            results.append({"source_id": None, "status": "unknown", "reason": "invalid source record"})
+            continue
+        source_id = source.get("source_id")
+        age_limit = source.get("max_age_seconds")
+        if (not isinstance(source_id, str) or not source_id.strip()
+                or len(source_id) > MAX_SOURCE_ID_LENGTH
+                or isinstance(age_limit, bool) or not isinstance(age_limit, int)
+                or age_limit < 1 or age_limit > 31_536_000):
+            results.append({"source_id": source_id if isinstance(source_id, str) else None,
+                            "status": "unknown", "reason": "invalid source identity or freshness limit"})
+            continue
+        if source.get("collection_error"):
+            status, reason = "degraded", "collector reports an error"
+        elif source.get("schema_valid") is False:
+            status, reason = "degraded", "source schema validation failed"
+        elif "last_event_at" not in source or source.get("last_event_at") is None:
+            status, reason = "missing", "no observed event timestamp; visibility is unproven"
+        else:
+            observed = _utc(source.get("last_event_at"))
+            if observed is None or observed > current:
+                status, reason = "unknown", "event timestamp is invalid or in the future"
+            else:
+                age = (current - observed).total_seconds()
+                if age > age_limit:
+                    status, reason = "stale", "last observation exceeds configured freshness limit"
+                else:
+                    status, reason = "healthy", "observation is within configured freshness limit"
+        results.append({"source_id": source_id, "status": status, "reason": reason})
+    counts = {name: sum(item["status"] == name for item in results)
+              for name in ("healthy", "stale", "missing", "degraded", "unknown")}
+    return {
+        "report_type": "telemetry_health",
+        "source_count": len(results),
+        "counts": counts,
+        "sources": results,
+        "scope_note": "Caller-supplied source metadata only; no telemetry was collected or authenticated. Missing or unhealthy visibility must not be interpreted as a clean security assessment.",
+    }
