@@ -140,5 +140,88 @@ class CorrelationTests(unittest.TestCase):
             correlate_events(iter({} for _ in range(10_001)))
 
 
+    def test_sliding_category_counts_match_reference_algorithm(self):
+        # Differential regression: the optimization must preserve the legacy
+        # anchored-window output for varied deterministic synthetic streams.
+        import random
+
+        rng = random.Random(20261208)
+        base = datetime(2026, 12, 6, tzinfo=timezone.utc)
+
+        def reference(events, window_seconds):
+            by_host = {}
+            for item in events:
+                timestamp = datetime.fromisoformat(
+                    item["timestamp"].replace("Z", "+00:00")
+                ).astimezone(timezone.utc)
+                record = {
+                    "timestamp": timestamp.isoformat(),
+                    "category": item["category"].strip().lower(),
+                    "host": item["host"].strip(),
+                    "source": item.get("source", "unspecified"),
+                    "event_id": item.get("event_id", ""),
+                }
+                by_host.setdefault(record["host"], []).append((timestamp, record))
+
+            clusters = []
+            for host, records in by_host.items():
+                records.sort(key=lambda item: (
+                    item[0], item[1]["event_id"], item[1]["category"]
+                ))
+                index = 0
+                while index < len(records):
+                    start = records[index][0]
+                    end = index
+                    while (end < len(records) and
+                           (records[end][0] - start).total_seconds() <= window_seconds):
+                        end += 1
+                    group = [record for _, record in records[index:end]]
+                    categories = sorted({record["category"] for record in group})
+                    if len(categories) >= 2:
+                        score = min(35, 15 + 10 * (len(categories) - 2) +
+                                    min(10, len(group)))
+                        clusters.append({
+                            "host": host,
+                            "start": group[0]["timestamp"],
+                            "end": group[-1]["timestamp"],
+                            "event_count": len(group),
+                            "categories": categories,
+                            "risk_score": score,
+                            "confidence": min(90, score + 10),
+                            "confidence_kind": "heuristic",
+                            "rationale": [
+                                f"{len(categories)} distinct event categories observed",
+                                f"{len(group)} events on the same host within {window_seconds}s",
+                                "Triage lead only; validate evidence before response",
+                            ],
+                            "evidence": group,
+                        })
+                        index = end
+                    else:
+                        index = max(index + 1, end - 1)
+            clusters.sort(key=lambda item: (
+                item["start"], item["host"], item["end"]
+            ))
+            return clusters
+
+        for case in range(100):
+            events = []
+            second = 0
+            for item_id in range(rng.randint(1, 90)):
+                second += rng.randint(0, 240)
+                events.append({
+                    "timestamp": (base + timedelta(seconds=second)).isoformat(),
+                    "category": rng.choice(["routine", "login", "alert", "network"]),
+                    "host": rng.choice(["pc-a", "pc-b", "pc-c"]),
+                    "event_id": f"{case}-{item_id:03d}",
+                })
+            window = rng.randint(1, 900)
+            self.assertEqual(
+                correlate_events(events, window_seconds=window),
+                reference(events, window),
+                f"legacy output mismatch in deterministic case {case}",
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
