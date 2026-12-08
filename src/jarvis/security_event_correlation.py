@@ -53,19 +53,22 @@ def correlate_events(events: Iterable[dict[str, Any]], window_seconds: int = 900
         category = category_value.strip().lower()
         source = event.get("source", "unspecified")
         event_id = event.get("event_id", "")
+        # Reject malformed supplied provenance instead of masking it with defaults.
+        if not isinstance(source, str) or not isinstance(event_id, str):
+            continue
+        if not source.strip() or not event_id.strip():
+            continue
         if len(host) > MAX_HOST_LENGTH or len(category) > MAX_CATEGORY_LENGTH:
             continue
-        if isinstance(source, str) and len(source) > MAX_SOURCE_LENGTH:
-            continue
-        if isinstance(event_id, str) and len(event_id) > MAX_EVENT_ID_LENGTH:
+        if len(source) > MAX_SOURCE_LENGTH or len(event_id) > MAX_EVENT_ID_LENGTH:
             continue
 
         record = {
             "timestamp": timestamp.isoformat(),
             "category": category,
             "host": host,
-            "source": source if isinstance(source, str) else "unspecified",
-            "event_id": event_id if isinstance(event_id, str) else "",
+            "source": source.strip(),
+            "event_id": event_id.strip(),
         }
         by_host.setdefault(host, []).append((timestamp, record))
 
