@@ -107,6 +107,19 @@ class CorrelationTests(unittest.TestCase):
         result = correlate_events(events, window_seconds=900)
         self.assertTrue(any("alert" in cluster["categories"] for cluster in result))
 
+
+    def test_non_string_source_or_event_id_is_rejected(self):
+        # Malformed provenance/identity must not silently become "unspecified"
+        # or an empty ID, which can obscure distinctions in later evidence.
+        self.assertEqual(correlate_events([
+            {**event(0, "login", "pc", "a"), "source": ["unexpected"]},
+            event(1, "alert", "pc", "b"),
+        ]), [])
+        self.assertEqual(correlate_events([
+            event(0, "login", "pc", "a"),
+            {**event(1, "alert", "pc", "b"), "event_id": 123},
+        ]), [])
+
     def test_window_validation(self):
         for value in (0, 86401, True, "900"):
             with self.assertRaises(ValueError):
