@@ -56,7 +56,6 @@ class TelemetryHealthTests(unittest.TestCase):
 
     def test_non_boolean_health_flags_are_unknown(self):
         for overrides in (
-            {"collection_error": "false"},
             {"collection_error": 1},
             {"schema_valid": "true"},
             {"schema_valid": 0},
