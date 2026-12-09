@@ -60,6 +60,18 @@ class EvidenceTriageTests(unittest.TestCase):
     def test_rejects_oversized_fields(self):
         self.assertTrue(validate_evidence(self.evidence(observation="x" * 4001)))
 
+    def test_rejects_invisible_unicode_format_controls_in_identity_fields(self):
+        for field, value in (
+            ("finding_type", "alert\u202eexe"),
+            ("asset", "host\u200bname.local"),
+            ("evidence_ref", "ref\u2066hidden"),
+        ):
+            with self.subTest(field=field, value=value):
+                result = triage_evidence(self.evidence(**{field: value}))
+                self.assertFalse(result["valid"])
+                self.assertIsNone(result["finding"])
+                self.assertTrue(any("Unicode format controls" in error for error in result["errors"]))
+
     def test_unhashable_enum_values_are_rejected(self):
         for field, value in (
             ("severity", []), ("severity", {}),
