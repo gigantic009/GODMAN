@@ -73,6 +73,18 @@ class EvidenceTriageTests(unittest.TestCase):
                 self.assertIsNone(result["finding"])
                 self.assertTrue(result["errors"])
 
+    def test_identity_fields_reject_control_characters(self):
+        for field, value in (
+            ("finding_type", "alert\\nforged"),
+            ("asset", "host\\x00.local"),
+            ("evidence_ref", "ref\\x1b[31m"),
+        ):
+            with self.subTest(field=field):
+                result = triage_evidence(self.evidence(**{field: value}))
+                self.assertFalse(result["valid"])
+                self.assertIsNone(result["finding"])
+                self.assertTrue(any("control characters" in error for error in result["errors"]))
+
     def test_report_record_count_is_bounded(self):
         with self.assertRaises(ValueError):
             build_report(self.evidence() for _ in range(10_001))
