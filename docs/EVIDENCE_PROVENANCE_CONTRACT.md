@@ -19,7 +19,8 @@ GODMAN must report these dimensions separately and avoid turning missing provena
 | `source_type` | e.g. Windows event log, Defender, analyst note, test fixture | Closed/registered value or explicit `other` |
 | `source_id` | Collector/source instance label | Bounded string; never a secret or credential |
 | `observed_at` | Timestamp asserted by source | ISO-8601; retain original value and normalized UTC separately |
-| `collected_at` | Collector ingestion time | ISO-8601 UTC; must not overwrite observed time |
+| `collected_at` | Timestamp asserted by the collector for acquisition | ISO-8601 with source/clock uncertainty preserved; not GODMAN receipt time |
+| `received_at` | Time GODMAN's receiving component accepted the record | Set by receiver at ingestion; never copied from source or collector |
 | `collection_method` | API, event-log query, file import, manual | Enumerated method with version |
 | `artifact_digest` | Digest of retained artifact bytes, if available | Algorithm tagged (e.g. SHA-256); no digest means explicit unavailable |
 | `integrity_status` | Whether retained bytes match a recorded digest | `checked`, `mismatch`, `not_checked`, `not_applicable`; not authenticity |
@@ -28,6 +29,10 @@ GODMAN must report these dimensions separately and avoid turning missing provena
 | `custody` | Append-only transfer/handling entries | Actor, time, action, record digest; protected storage required |
 | `limitations` | Known gaps and trust assumptions | Explicit list; empty only when assessed |
 | `origin` | `live_collector`, `imported`, `analyst`, or `fixture` | Never infer from content |
+
+### Timestamp semantics
+
+Keep three clocks distinct: `observed_at` is the event/source observation time; `collected_at` is the collector's asserted acquisition time; `received_at` is the receiving component's own ingestion time. Preserve raw timestamp strings and normalization metadata when practical. Do not silently substitute one for another. Receipt time can help expose delayed imports, but does not authenticate the source clock or prove the observation occurred at the asserted time.
 
 ## Trust semantics
 
@@ -45,7 +50,7 @@ GODMAN must report these dimensions separately and avoid turning missing provena
 - Tests proving digest mismatch, source-authentication unknown, and invalid content remain distinct statuses.
 - Duplicate record ID handling and bounded custody-history tests.
 - Redaction tests proving credentials, tokens and unnecessary personal data are not persisted.
-- Report tests showing provenance limitations next to every finding and preserving original/normalized timestamps.
+- Report tests showing provenance limitations next to every finding and preserving source-observed, collector-asserted, and receiver-recorded timestamps.
 - Tamper test for custody records; if storage cannot resist local administrator tampering, report that limitation rather than claiming tamper-proof storage.
 - Replay test: same versioned inputs and rules produce the same triage output.
 - No automatic remediation from provenance or triage score alone; policy and owner approval remain separate gates.
@@ -61,6 +66,7 @@ GODMAN must report these dimensions separately and avoid turning missing provena
   "source_id": "offline-regression-suite",
   "observed_at": "2026-12-08T00:00:00Z",
   "collected_at": "2026-12-08T00:00:01Z",
+  "received_at": "2026-12-08T00:00:02Z",
   "collection_method": "fixture_import",
   "artifact_digest": null,
   "integrity_status": "not_checked",
