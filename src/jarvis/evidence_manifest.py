@@ -67,10 +67,19 @@ def build_manifest(records: Iterable[dict]) -> dict:
 
 
 def verify_manifest(records: Iterable[dict], manifest: dict) -> bool:
-    """Return whether records reproduce the supplied manifest exactly."""
+    """Return whether records reproduce the supplied manifest exactly, including JSON types."""
     if not isinstance(manifest, dict):
         return False
     try:
-        return build_manifest(records) == manifest
-    except (TypeError, ValueError):
+        expected = build_manifest(records)
+        # Python dict equality treats True == 1 and 1.0 == 1. Compare canonical
+        # JSON instead so type substitutions in numeric fields are detected.
+        supplied_bytes = json.dumps(
+            manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+        ).encode("utf-8")
+        expected_bytes = json.dumps(
+            expected, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+        ).encode("utf-8")
+        return supplied_bytes == expected_bytes
+    except (TypeError, ValueError, UnicodeError, RecursionError):
         return False
