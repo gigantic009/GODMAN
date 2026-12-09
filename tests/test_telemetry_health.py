@@ -54,6 +54,17 @@ class TelemetryHealthTests(unittest.TestCase):
             self.source(schema_valid=False)], self.NOW)["sources"][0]["status"],
             "degraded")
 
+    def test_non_boolean_health_flags_are_unknown(self):
+        for overrides in (
+            {"collection_error": 1},
+            {"schema_valid": "true"},
+            {"schema_valid": 0},
+        ):
+            with self.subTest(overrides=overrides):
+                report = assess_telemetry_health([self.source(**overrides)], self.NOW)
+                self.assertEqual(report["sources"][0]["status"], "unknown")
+                self.assertEqual(report["sources"][0]["reason"], "invalid source health flags")
+
     def test_invalid_or_future_timestamp_is_unknown(self):
         for timestamp in ("not-a-date", "2026-12-09T00:00:00Z"):
             report = assess_telemetry_health([
