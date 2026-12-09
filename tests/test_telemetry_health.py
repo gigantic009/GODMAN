@@ -14,6 +14,14 @@ class TelemetryHealthTests(unittest.TestCase):
         report = assess_telemetry_health([self.source()], self.NOW)
         self.assertEqual(report["sources"][0]["status"], "healthy")
 
+    def test_freshness_boundary_is_inclusive_and_one_second_over_is_stale(self):
+        boundary = assess_telemetry_health([
+            self.source(last_event_at="2026-12-08T11:55:00Z")], self.NOW)
+        beyond = assess_telemetry_health([
+            self.source(last_event_at="2026-12-08T11:54:59Z")], self.NOW)
+        self.assertEqual(boundary["sources"][0]["status"], "healthy")
+        self.assertEqual(beyond["sources"][0]["status"], "stale")
+
     def test_old_source_is_stale(self):
         report = assess_telemetry_health([
             self.source(last_event_at="2026-12-08T11:00:00Z")], self.NOW)
@@ -39,6 +47,12 @@ class TelemetryHealthTests(unittest.TestCase):
         for timestamp in ("not-a-date", "2026-12-09T00:00:00Z"):
             report = assess_telemetry_health([
                 self.source(last_event_at=timestamp)], self.NOW)
+            self.assertEqual(report["sources"][0]["status"], "unknown")
+
+    def test_invalid_source_identity_is_unknown(self):
+        for source_id in ("", "   ", "x" * 161, None):
+            report = assess_telemetry_health([
+                self.source(source_id=source_id)], self.NOW)
             self.assertEqual(report["sources"][0]["status"], "unknown")
 
     def test_invalid_limit_and_now_rejected(self):
