@@ -39,6 +39,10 @@ def validate_evidence(item: Evidence) -> list[str]:
             errors.append(f"{field} must be a non-empty string")
         elif len(value) > 4000:
             errors.append(f"{field} exceeds 4000 characters")
+        elif field in ("finding_type", "asset", "evidence_ref") and any(
+            ord(char) < 32 or ord(char) == 127 for char in value
+        ):
+            errors.append(f"{field} must not contain control characters")
     if not isinstance(item.severity, str) or item.severity not in _SEVERITY:
         errors.append("severity must be critical, high, medium, low, or info")
     if not isinstance(item.confidence, str) or item.confidence not in _CONFIDENCE:
