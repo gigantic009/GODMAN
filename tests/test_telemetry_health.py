@@ -79,6 +79,16 @@ class TelemetryHealthTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             assess_telemetry_health((self.source() for _ in range(1001)), self.NOW)
 
+    def test_empty_input_returns_explicit_zero_visibility_counts(self):
+        report = assess_telemetry_health([], self.NOW)
+        self.assertEqual(report["source_count"], 0)
+        self.assertEqual(report["sources"], [])
+        self.assertEqual(
+            report["counts"],
+            {"healthy": 0, "stale": 0, "missing": 0, "degraded": 0, "unknown": 0},
+        )
+        self.assertIn("no telemetry was collected", report["scope_note"])
+
     def test_report_explicitly_disclaims_collection_and_verdict(self):
         report = assess_telemetry_health([self.source()], self.NOW)
         self.assertIn("no telemetry was collected", report["scope_note"])
