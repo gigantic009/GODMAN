@@ -1,4 +1,4 @@
-"""Contract test for keeping telemetry visibility separate from threat findings.
+""""Contract test for keeping telemetry visibility separate from threat findings.
 
 Synthetic metadata only: this test does not collect or authenticate telemetry.
 """
@@ -44,6 +44,34 @@ class TelemetryTriageContractTests(unittest.TestCase):
         self.assertEqual(visibility["counts"]["healthy"], 1)
         self.assertEqual(report["findings"]["findings"], [])
         self.assertNotIn("security_verdict", report)
+
+    def test_collection_error_and_invalid_schema_are_degraded(self):
+        visibility = assess_telemetry_health(
+            [
+                {"source_id": "event-log", "max_age_seconds": 300,
+                 "collection_error": "access denied"},
+                {"source_id": "defender", "max_age_seconds": 300,
+                 "schema_valid": False,
+                 "last_event_at": "2026-12-09T04:59:00Z"},
+            ],
+            "2026-12-09T05:00:00Z",
+        )
+        self.assertEqual(visibility["counts"]["degraded"], 2)
+        self.assertEqual(
+            [source["status"] for source in visibility["sources"]],
+            ["degraded", "degraded"],
+        )
+        self.assertIn("not be interpreted as a clean security assessment",
+                      visibility["scope_note"])
+
+    def test_future_observation_is_unknown_not_healthy(self):
+        visibility = assess_telemetry_health(
+            [{"source_id": "endpoint-audit", "max_age_seconds": 300,
+              "last_event_at": "2026-12-09T05:01:00Z"}],
+            "2026-12-09T05:00:00Z",
+        )
+        self.assertEqual(visibility["counts"]["unknown"], 1)
+        self.assertEqual(visibility["sources"][0]["status"], "unknown")
 
 
 if __name__ == "__main__":
