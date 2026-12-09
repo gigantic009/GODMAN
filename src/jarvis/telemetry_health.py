@@ -2,12 +2,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-import re
 from typing import Iterable, Any
 
 MAX_SOURCES = 1000
 MAX_SOURCE_ID_LENGTH = 160
-_DATE_ONLY = re.compile(r"^\\d{4}-\\d{2}-\\d{2}$")
 
 
 def _utc(value: Any) -> datetime | None:
@@ -15,7 +13,9 @@ def _utc(value: Any) -> datetime | None:
         return None
     normalized = value.strip()
     # A calendar date does not establish an event time or observation freshness.
-    if _DATE_ONLY.fullmatch(normalized):
+    if (len(normalized) == 10 and normalized[4:5] == "-" and normalized[7:8] == "-"
+            and normalized[:4].isdigit() and normalized[5:7].isdigit()
+            and normalized[8:10].isdigit()):
         return None
     try:
         parsed = datetime.fromisoformat(normalized.replace("Z", "+00:00"))
