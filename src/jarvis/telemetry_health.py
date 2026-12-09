@@ -11,8 +11,13 @@ MAX_SOURCE_ID_LENGTH = 160
 def _utc(value: Any) -> datetime | None:
     if not isinstance(value, str) or not value.strip():
         return None
+    normalized = value.strip()
+    # A date alone is not an event timestamp; treating it as midnight can
+    # create a misleadingly stale (or, in edge cases, healthy) observation.
+    if "T" not in normalized and " " not in normalized:
+        return None
     try:
-        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(normalized.replace("Z", "+00:00"))
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=timezone.utc)
         return parsed.astimezone(timezone.utc)
