@@ -11,8 +11,14 @@ MAX_SOURCE_ID_LENGTH = 160
 def _utc(value: Any) -> datetime | None:
     if not isinstance(value, str) or not value.strip():
         return None
+    normalized = value.strip()
+    # A calendar date does not establish an event time or observation freshness.
+    if (len(normalized) == 10 and normalized[4] == "-" and normalized[7] == "-"
+            and normalized[:4].isdigit() and normalized[5:7].isdigit()
+            and normalized[8:10].isdigit():
+        return None
     try:
-        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(normalized.replace("Z", "+00:00"))
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=timezone.utc)
         return parsed.astimezone(timezone.utc)
@@ -44,16 +50,22 @@ def assess_telemetry_health(
         if (isinstance(age_limit, bool) or not isinstance(age_limit, int)
                 or age_limit < 1 or age_limit > 31_536_000):
             raise ValueError("max_age_seconds must be an integer between 1 and 31536000")
-        if ( (not isinstance(source_id, str)) or not source_id.strip()
+        if ((not isinstance(source_id, str)) or not source_id.strip()
                 or len(source_id) > MAX_SOURCE_ID_LENGTH
                 or any(ord(char) < 32 or ord(char) == 127 for char in source_id)):
-            # Do not echo attacker-controlled or potentially sensitive invalid IDs.
             results.append({"source_id": None, "status": "unknown",
                             "reason": "invalid source identity"})
             continue
-        if source.get("collection_error"):
+        collection_error = source.get("collection_error", False)
+        schema_valid = source.get("schema_valid", True)
+        if (not isinstance(collection_error, (bool, str))
+                or not isinstance(schema_valid, bool)):
+            results.append({"source_id": source_id, "status": "unknown",
+                            "reason": "invalid telemetry health metadata"})
+            continue
+        if collection_error:
             status, reason = "degraded", "collector reports an error"
-        elif source.get("schema_valid") is False:
+        elif schema_valid is False:
             status, reason = "degraded", "source schema validation failed"
         elif "last_event_at" not in source or source.get("last_event_at") is None:
             status, reason = "missing", "no observed event timestamp; visibility is unproven"
