@@ -53,7 +53,7 @@ def assess_telemetry_health(
             continue
         collection_error = source.get("collection_error", False)
         schema_valid = source.get("schema_valid", True)
-        if not isinstance(collection_error, bool) or not isinstance(schema_valid, bool):
+        if not isinstance(collection_error, (bool, str)) or not isinstance(schema_valid, bool):
             status, reason = "unknown", "invalid source health flags"
         elif collection_error:
             status, reason = "degraded", "collector reports an error"
