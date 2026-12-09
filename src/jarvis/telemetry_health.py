@@ -13,9 +13,9 @@ def _utc(value: Any) -> datetime | None:
         return None
     normalized = value.strip()
     # A calendar date does not establish an event time or observation freshness.
-    if (len(normalized) == 10 and normalized[4:5] == "-" and normalized[7:8] == "-"
+    if (len(normalized) == 10 and normalized[4] == "-" and normalized[7] == "-"
             and normalized[:4].isdigit() and normalized[5:7].isdigit()
-            and normalized[8:10].isdigit()):
+            and normalized[8:10].isdigit():
         return None
     try:
         parsed = datetime.fromisoformat(normalized.replace("Z", "+00:00"))
