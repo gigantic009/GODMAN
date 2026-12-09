@@ -46,8 +46,9 @@ def assess_telemetry_health(
             raise ValueError("max_age_seconds must be an integer between 1 and 31536000")
         if (not isinstance(source_id, str) or not source_id.strip()
                 or len(source_id) > MAX_SOURCE_ID_LENGTH):
-            results.append({"source_id": source_id if isinstance(source_id, str) else None,
-                            "status": "unknown", "reason": "invalid source identity"})
+            # Do not echo attacker-controlled or potentially sensitive invalid IDs.
+            results.append({"source_id": None, "status": "unknown",
+                            "reason": "invalid source identity"})
             continue
         if source.get("collection_error"):
             status, reason = "degraded", "collector reports an error"
