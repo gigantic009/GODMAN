@@ -51,9 +51,13 @@ def assess_telemetry_health(
             results.append({"source_id": None, "status": "unknown",
                             "reason": "invalid source identity"})
             continue
-        if source.get("collection_error"):
+        collection_error = source.get("collection_error", False)
+        schema_valid = source.get("schema_valid", True)
+        if not isinstance(collection_error, bool) or not isinstance(schema_valid, bool):
+            status, reason = "unknown", "invalid source health flags"
+        elif collection_error:
             status, reason = "degraded", "collector reports an error"
-        elif source.get("schema_valid") is False:
+        elif not schema_valid:
             status, reason = "degraded", "source schema validation failed"
         elif "last_event_at" not in source or source.get("last_event_at") is None:
             status, reason = "missing", "no observed event timestamp; visibility is unproven"
