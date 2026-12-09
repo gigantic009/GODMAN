@@ -66,6 +66,14 @@ class TelemetryHealthTests(unittest.TestCase):
                 self.source(source_id=source_id)], self.NOW)
             self.assertEqual(report["sources"][0]["status"], "unknown")
 
+    def test_invalid_long_source_identity_is_not_echoed_in_report(self):
+        oversized_id = "potential-sensitive-value-" + "x" * 10000
+        report = assess_telemetry_health([self.source(source_id=oversized_id)], self.NOW)
+        self.assertIsNone(report["sources"][0]["source_id"])
+        self.assertEqual(report["sources"][0]["status"], "unknown")
+        self.assertNotIn(oversized_id, repr(report))
+        self.assertLess(len(repr(report)), 2000)
+
     def test_invalid_limit_and_now_rejected(self):
         for invalid_limit in (True, 1.5, "300", 0, 31_536_001):
             with self.subTest(invalid_limit=invalid_limit):
