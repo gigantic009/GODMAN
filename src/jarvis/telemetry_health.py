@@ -2,17 +2,23 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import re
 from typing import Iterable, Any
 
 MAX_SOURCES = 1000
 MAX_SOURCE_ID_LENGTH = 160
+_DATE_ONLY = re.compile(r"^\\d{4}-\\d{2}-\\d{2}$")
 
 
 def _utc(value: Any) -> datetime | None:
     if not isinstance(value, str) or not value.strip():
         return None
+    normalized = value.strip()
+    # A calendar date does not establish an event time or observation freshness.
+    if _DATE_ONLY.fullmatch(normalized):
+        return None
     try:
-        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(normalized.replace("Z", "+00:00"))
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=timezone.utc)
         return parsed.astimezone(timezone.utc)
@@ -44,10 +50,9 @@ def assess_telemetry_health(
         if (isinstance(age_limit, bool) or not isinstance(age_limit, int)
                 or age_limit < 1 or age_limit > 31_536_000):
             raise ValueError("max_age_seconds must be an integer between 1 and 31536000")
-        if ( (not isinstance(source_id, str)) or not source_id.strip()
+        if ((not isinstance(source_id, str)) or not source_id.strip()
                 or len(source_id) > MAX_SOURCE_ID_LENGTH
                 or any(ord(char) < 32 or ord(char) == 127 for char in source_id)):
-            # Do not echo attacker-controlled or potentially sensitive invalid IDs.
             results.append({"source_id": None, "status": "unknown",
                             "reason": "invalid source identity"})
             continue
