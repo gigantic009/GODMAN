@@ -61,7 +61,7 @@ class TelemetryHealthTests(unittest.TestCase):
             self.assertEqual(report["sources"][0]["status"], "unknown")
 
     def test_invalid_source_identity_is_unknown(self):
-        for source_id in ("", "   ", "x" * 161, None):
+        for source_id in ("", "   ", "x" * 161, None, "sensor\\n[ALERT]", "sensor\\x1b[31m"):
             report = assess_telemetry_health([
                 self.source(source_id=source_id)], self.NOW)
             self.assertEqual(report["sources"][0]["status"], "unknown")
