@@ -31,6 +31,26 @@ class EvidenceManifestTests(unittest.TestCase):
         manifest["root_sha256"] = "0" * 64
         self.assertFalse(verify_manifest([{"id": "e1"}], manifest))
 
+    def test_numeric_manifest_fields_reject_boolean_and_float_substitution(self):
+        records = [{"id": "e1"}]
+        original = build_manifest(records)
+        mutations = (
+            ("manifest_version", True),
+            ("manifest_version", 1.0),
+            ("record_count", True),
+            ("record_count", 1.0),
+        )
+        for field, replacement in mutations:
+            with self.subTest(field=field, replacement=replacement):
+                altered = dict(original)
+                altered[field] = replacement
+                self.assertFalse(verify_manifest(records, altered))
+
+        altered_entry = dict(original)
+        altered_entry["entries"] = [dict(original["entries"][0])]
+        altered_entry["entries"][0]["sequence"] = True
+        self.assertFalse(verify_manifest(records, altered_entry))
+
     def test_non_json_values_and_non_string_keys_rejected(self):
         for record in ({"n": float("nan")}, {1: "bad-key"}, {"value": object()}):
             with self.subTest(record=record):
