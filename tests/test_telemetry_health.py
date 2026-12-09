@@ -22,6 +22,17 @@ class TelemetryHealthTests(unittest.TestCase):
         self.assertEqual(boundary["sources"][0]["status"], "healthy")
         self.assertEqual(beyond["sources"][0]["status"], "stale")
 
+    def test_offset_timestamp_is_normalized_to_utc(self):
+        # 13:00 at UTC+01:00 is 12:00 UTC and therefore exactly current.
+        report = assess_telemetry_health([
+            self.source(last_event_at="2026-12-08T13:00:00+01:00")], self.NOW)
+        self.assertEqual(report["sources"][0]["status"], "healthy")
+
+    def test_naive_timestamp_is_treated_as_utc(self):
+        report = assess_telemetry_health([
+            self.source(last_event_at="2026-12-08T11:55:00")], self.NOW)
+        self.assertEqual(report["sources"][0]["status"], "healthy")
+
     def test_old_source_is_stale(self):
         report = assess_telemetry_health([
             self.source(last_event_at="2026-12-08T11:00:00Z")], self.NOW)
@@ -56,8 +67,11 @@ class TelemetryHealthTests(unittest.TestCase):
             self.assertEqual(report["sources"][0]["status"], "unknown")
 
     def test_invalid_limit_and_now_rejected(self):
-        with self.assertRaises(ValueError):
-            assess_telemetry_health([self.source(max_age_seconds=True)], self.NOW)
+        for invalid_limit in (True, 1.5, "300", 0, 31_536_001):
+            with self.subTest(invalid_limit=invalid_limit):
+                with self.assertRaises(ValueError):
+                    assess_telemetry_health(
+                        [self.source(max_age_seconds=invalid_limit)], self.NOW)
         with self.assertRaises(ValueError):
             assess_telemetry_health([], "bad")
 
