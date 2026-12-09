@@ -75,9 +75,9 @@ class EvidenceTriageTests(unittest.TestCase):
 
     def test_identity_fields_reject_control_characters(self):
         for field, value in (
-            ("finding_type", "alert\\nforged"),
-            ("asset", "host\\x00.local"),
-            ("evidence_ref", "ref\\x1b[31m"),
+            ("finding_type", "alert\nforged"),
+            ("asset", "host\x00.local"),
+            ("evidence_ref", "ref\x1b[31m"),
         ):
             with self.subTest(field=field):
                 result = triage_evidence(self.evidence(**{field: value}))
