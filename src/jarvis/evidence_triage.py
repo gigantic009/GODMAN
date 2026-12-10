@@ -31,8 +31,8 @@ _MAX_REPORT_RECORDS = 10_000
 
 
 def _has_unicode_format_controls(value: str) -> bool:
-    """Detect invisible Unicode format controls in identity/display keys."""
-    return any(unicodedata.category(char) == "Cf" for char in value)
+    """Detect invisible Unicode formatting and line-separator characters in identity keys."""
+    return any(unicodedata.category(char) in {"Cf", "Zl", "Zp"} for char in value)
 
 
 def validate_evidence(item: Evidence) -> list[str]:
