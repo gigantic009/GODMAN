@@ -137,3 +137,7 @@ class CorrelationTests(unittest.TestCase):
             event(1, "alert", "pc", "evtB"),
         ])
         self.assertEqual(result, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
