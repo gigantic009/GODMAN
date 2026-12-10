@@ -89,8 +89,6 @@ class CorrelationTests(unittest.TestCase):
              "category": "routine", "host": "pc", "event_id": str(i)}
             for i in range(10_000)
         ]
-        # The bounded 10k input must complete without repeatedly rescanning
-        # every overlapping same-category window; no cluster is expected.
         self.assertEqual(correlate_events(events, window_seconds=900), [])
 
     def test_late_category_can_correlate_with_trailing_dense_events(self):
@@ -122,8 +120,20 @@ class CorrelationTests(unittest.TestCase):
 
     def test_event_count_is_bounded(self):
         with self.assertRaises(ValueError):
-            correlate_events(iter({} for _ in range(10_001)))
+            correlate_events(iter({} for _ in range(10_001))
 
+    def test_control_characters_in_event_identity_are_rejected(self):
+        controls = ["pc\nadmin", "pc\x7fadmin", "pc\u202eadmin", "pc\u2066admin"]
+        for hostile_host in controls:
+            result = correlate_events([
+                event(0, "login", hostile_host, "a"),
+                event(1, "alert", hostile_host, "b"),
+            ])
+            self.assertEqual(result, [], msg=repr(hostile_host))
 
-if __name__ == "__main__":
-    unittest.main()
+    def test_control_characters_in_category_and_event_id_are_rejected(self):
+        result = correlate_events([
+            event(0, "login\u202e_failure", "pc", "evt\u2066A"),
+            event(1, "alert", "pc", "evtB"),
+        ])
+        self.assertEqual(result, [])
