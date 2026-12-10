@@ -90,7 +90,20 @@ class OfflineInvestigationPipelineTests(unittest.TestCase):
         clusters = correlate_events(events, window_seconds=900)
         self.assertEqual(clusters, [])
 
-        report = build_report([])
+        # The pipeline must not manufacture triage findings from unrelated hosts.
+        evidence_items = [
+            Evidence(
+                finding_type="event cluster",
+                asset=cluster["host"],
+                observation="; ".join(cluster["rationale"]),
+                evidence_ref="fixture:" + ",".join(
+                    event["event_id"] for event in cluster["evidence"]
+                ),
+                verified=False,
+            )
+            for cluster in clusters
+        ]
+        report = build_report(evidence_items)
         self.assertEqual(report["input_count"], 0)
         self.assertEqual(report["valid_count"], 0)
         self.assertEqual(report["rejected_count"], 0)
