@@ -46,7 +46,7 @@ def assess_telemetry_health(
             raise ValueError("max_age_seconds must be an integer between 1 and 31536000")
         if ( (not isinstance(source_id, str)) or not source_id.strip()
                 or len(source_id) > MAX_SOURCE_ID_LENGTH
-                or any(ord(char) < 32 or ord(char) == 127 for char in source_id)):
+                or any(ord(char) < 32 or ord(char) == 127\n                       or __import__("unicodedata").category(char) in {"Cf", "Zl", "Zp"}\n                       for char in source_id)):
             # Do not echo attacker-controlled or potentially sensitive invalid IDs.
             results.append({"source_id": None, "status": "unknown",
                             "reason": "invalid source identity"})
