@@ -60,6 +60,10 @@ class TelemetryHealthTests(unittest.TestCase):
                 self.source(last_event_at=timestamp)], self.NOW)
             self.assertEqual(report["sources"][0]["status"], "unknown")
 
+    def test_source_identity_is_trimmed_to_a_canonical_form(self):
+        report = assess_telemetry_health([self.source(source_id="  endpoint-events  ")], self.NOW)
+        self.assertEqual(report["sources"][0]["source_id"], "endpoint-events")
+
     def test_invalid_source_identity_is_unknown(self):
         for source_id in ("", "   ", "x" * 161, None, "sensor\n[ALERT]", "sensor\x1b[31m", "sensor\u200b", "sensor\u202e", "sensor\u2028"):
             report = assess_telemetry_health([
