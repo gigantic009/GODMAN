@@ -65,6 +65,8 @@ class EvidenceTriageTests(unittest.TestCase):
             ("finding_type", "alert\u202eexe"),
             ("asset", "host\u200bname.local"),
             ("evidence_ref", "ref\u2066hidden"),
+            ("finding_type", "alert\u2028new-line"),
+            ("asset", "host\u2029other-line"),
         ):
             with self.subTest(field=field, value=value):
                 result = triage_evidence(self.evidence(**{field: value}))
