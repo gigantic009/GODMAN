@@ -126,5 +126,38 @@ class OfflineInvestigationPipelineTests(unittest.TestCase):
         self.assertIn("not independently authenticated", report["scope_note"])
 
 
+    def test_malformed_or_unbounded_event_identity_cannot_create_findings(self):
+        events = [
+            {
+                "timestamp": "not-a-timestamp",
+                "host": "fixture-host-01",
+                "category": "authentication_failure",
+                "source": "synthetic-test",
+                "event_id": "fixture-invalid-time",
+            },
+            {
+                "timestamp": "2026-12-08T00:01:00Z",
+                "host": "H" * 161,
+                "category": "endpoint_alert",
+                "source": "synthetic-test",
+                "event_id": "fixture-oversized-host",
+            },
+            {
+                "timestamp": "2026-12-08T00:02:00Z",
+                "host": "fixture-host-01",
+                "category": "C" * 81,
+                "source": "synthetic-test",
+                "event_id": "fixture-oversized-category",
+            },
+        ]
+        clusters = correlate_events(events, window_seconds=900)
+        self.assertEqual(clusters, [])
+
+        report = build_report([])
+        self.assertEqual(report["input_count"], 0)
+        self.assertEqual(report["findings"], [])
+        self.assertIn("caller-supplied observations", report["scope_note"])
+
+
 if __name__ == "__main__":
     unittest.main()
