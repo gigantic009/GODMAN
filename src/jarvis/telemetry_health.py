@@ -12,8 +12,12 @@ MAX_SOURCE_ID_LENGTH = 160
 def _utc(value: Any) -> datetime | None:
     if not isinstance(value, str) or not value.strip():
         return None
+    normalized = value.strip()
+    # Date-only values do not establish event time or telemetry freshness.
+    if "T" not in normalized and " " not in normalized:
+        return None
     try:
-        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(normalized.replace("Z", "+00:00"))
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=timezone.utc)
         return parsed.astimezone(timezone.utc)
@@ -55,9 +59,16 @@ def assess_telemetry_health(
                             "reason": "invalid source identity"})
             continue
         source_id = source_id.strip()
-        if source.get("collection_error"):
+        collection_error = source.get("collection_error", False)
+        schema_valid = source.get("schema_valid", True)
+        if (not isinstance(collection_error, (bool, str))
+                or not isinstance(schema_valid, bool)):
+            results.append({"source_id": source_id, "status": "unknown",
+                            "reason": "invalid telemetry health metadata"})
+            continue
+        if collection_error:
             status, reason = "degraded", "collector reports an error"
-        elif source.get("schema_valid") is False:
+        elif schema_valid is False:
             status, reason = "degraded", "source schema validation failed"
         elif "last_event_at" not in source or source.get("last_event_at") is None:
             status, reason = "missing", "no observed event timestamp; visibility is unproven"
