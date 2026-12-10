@@ -102,6 +102,22 @@ class TelemetryHealthTests(unittest.TestCase):
         self.assertIn("no telemetry was collected", report["scope_note"])
         self.assertIn("clean security assessment", report["scope_note"])
 
+    def test_empty_inventory_is_unknown_coverage_not_healthy(self):
+        report = assess_telemetry_health([], self.NOW)
+        self.assertEqual(report["visibility_status"], "unknown")
+
+    def test_any_unhealthy_source_makes_visibility_limited(self):
+        report = assess_telemetry_health([
+            self.source(),
+            self.source(source_id="silent-sensor", last_event_at=None),
+        ], self.NOW)
+        self.assertEqual(report["visibility_status"], "visibility_limited")
+
+    def test_all_fresh_metadata_is_not_a_security_verdict(self):
+        report = assess_telemetry_health([self.source()], self.NOW)
+        self.assertEqual(report["visibility_status"], "healthy_metadata")
+        self.assertIn("not be interpreted as a clean security assessment", report["scope_note"])
+
 
 if __name__ == "__main__":
     unittest.main()
