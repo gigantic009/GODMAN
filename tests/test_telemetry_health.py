@@ -54,6 +54,27 @@ class TelemetryHealthTests(unittest.TestCase):
             self.source(schema_valid=False)], self.NOW)["sources"][0]["status"],
             "degraded")
 
+    def test_date_only_observation_is_unknown(self):
+        report = assess_telemetry_health([
+            self.source(last_event_at="2026-12-08")], self.NOW)
+        self.assertEqual(report["sources"][0]["status"], "unknown")
+
+    def test_date_only_now_is_rejected(self):
+        with self.assertRaises(ValueError):
+            assess_telemetry_health([], "2026-12-08")
+
+    def test_malformed_health_flag_types_are_unknown(self):
+        for override in ({"schema_valid": "false"}, {"schema_valid": 0},
+                         {"collection_error": 1}, {"collection_error": []}):
+            with self.subTest(override=override):
+                report = assess_telemetry_health([self.source(**override)], self.NOW)
+                self.assertEqual(report["sources"][0]["status"], "unknown")
+
+    def test_descriptive_collector_error_remains_degraded(self):
+        report = assess_telemetry_health([
+            self.source(collection_error="access denied")], self.NOW)
+        self.assertEqual(report["sources"][0]["status"], "degraded")
+
     def test_invalid_or_future_timestamp_is_unknown(self):
         for timestamp in ("not-a-date", "2026-12-09T00:00:00Z"):
             report = assess_telemetry_health([
