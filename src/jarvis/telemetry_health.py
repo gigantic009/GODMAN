@@ -70,8 +70,15 @@ def assess_telemetry_health(
         results.append({"source_id": source_id, "status": status, "reason": reason})
     counts = {name: sum(item["status"] == name for item in results)
               for name in ("healthy", "stale", "missing", "degraded", "unknown")}
+    # Empty inventory is unknown coverage, never a healthy state.
+    visibility_status = (
+        "unknown" if not results else
+        "healthy_metadata" if counts["healthy"] == len(results) else
+        "visibility_limited"
+    )
     return {
         "report_type": "telemetry_health",
+        "visibility_status": visibility_status,
         "source_count": len(results),
         "counts": counts,
         "sources": results,
