@@ -90,3 +90,37 @@ class MemoryStore:
                 (max(1, min(limit, 100)),),
             ).fetchall()
         return [{"role": role, "content": content} for role, content in reversed(rows)]
+
+    def export_data(self) -> dict[str, list[dict]]:
+        """Return a portable JSON-ready copy of saved memories and chat history."""
+        with self._connect() as conn:
+            memories = conn.execute(
+                "SELECT id, created_at, category, content FROM memories ORDER BY id"
+            ).fetchall()
+            messages = conn.execute(
+                "SELECT id, created_at, role, content FROM conversation ORDER BY id"
+            ).fetchall()
+        return {
+            "memories": [dict(zip(("id", "created_at", "category", "content"), row)) for row in memories],
+            "conversation": [dict(zip(("id", "created_at", "role", "content"), row)) for row in messages],
+        }
+
+    def forget_all(self) -> int:
+        """Delete all saved memory and conversation rows; return deleted row count."""
+        with self._connect() as conn:
+            memory_count = conn.execute("DELETE FROM memories").rowcount
+            conversation_count = conn.execute("DELETE FROM conversation").rowcount
+            return memory_count + conversation_count
+
+    def purge_before(self, cutoff_iso: str) -> int:
+        """Delete saved memory and chat records older than an ISO-8601 cutoff.
+
+        Caller must choose and document the retention window. Timestamps are stored
+        as UTC ISO-8601 strings, so a UTC cutoff is recommended.
+        """
+        if not cutoff_iso or len(cutoff_iso) > 40:
+            raise ValueError("Provide a valid ISO-8601 cutoff.")
+        with self._connect() as conn:
+            memories = conn.execute("DELETE FROM memories WHERE created_at < ?", (cutoff_iso,)).rowcount
+            messages = conn.execute("DELETE FROM conversation WHERE created_at < ?", (cutoff_iso,)).rowcount
+            return memories + messages
