@@ -6,6 +6,7 @@ services, or authorize remediation.
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Iterable
 
 from .defensive_playbooks import search_playbooks
@@ -15,6 +16,21 @@ from .security_event_correlation import correlate_events
 MAX_FINDINGS = 10_000
 MAX_PLAYBOOKS_PER_FINDING = 3
 MAX_QUERY_LENGTH = 4096
+MAX_QUERY_TERMS = 64
+
+
+def _bounded_playbook_query(text: str) -> str:
+    """Keep playbook search within its character and distinct-term limits."""
+    clipped = text[:MAX_QUERY_LENGTH]
+    terms = []
+    seen = set()
+    for term in re.findall(r"[a-z0-9.-]+", clipped.lower()):
+        if len(term) > 1 and term not in seen:
+            seen.add(term)
+            terms.append(term)
+            if len(terms) == MAX_QUERY_TERMS:
+                break
+    return " ".join(terms)
 
 
 def run_offline_investigation(
@@ -36,8 +52,9 @@ def run_offline_investigation(
 
     guidance = []
     for finding in triage["findings"]:
-        query = f"{finding['finding_type']} {finding['observation']}"
-        query = query[:MAX_QUERY_LENGTH]
+        query = _bounded_playbook_query(
+            f"{finding['finding_type']} {finding['observation']}"
+        )
         matches = search_playbooks(query, limit=MAX_PLAYBOOKS_PER_FINDING)
         guidance.append({
             "finding_type": finding["finding_type"],
