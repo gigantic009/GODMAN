@@ -125,5 +125,39 @@ class CorrelationTests(unittest.TestCase):
             correlate_events(iter({} for _ in range(10_001)))
 
 
+    def test_malformed_identity_types_are_rejected_not_coerced(self):
+        for field in ("source", "event_id"):
+            for value in (None, 7, [], {}):
+                records = [
+                    {**event(0, "a"), field: value},
+                    event(1, "b"),
+                ]
+                self.assertEqual(correlate_events(records), [])
+
+    def test_unicode_control_and_format_characters_are_rejected(self):
+        for field in ("host", "category", "source", "event_id"):
+            for control in (chr(10), chr(127), chr(0x85), chr(0x9F), chr(0x202E), chr(0x2066)):
+                records = [
+                    {**event(0, "a"), field: "pc" + control},
+                    event(1, "b"),
+                ]
+                self.assertEqual(correlate_events(records), [])
+
+    def test_date_only_and_oversized_timestamps_are_rejected(self):
+        for timestamp in ("2026-12-06", "2026-12-06" + "x" * 100):
+            records = [
+                {**event(0, "a"), "timestamp": timestamp},
+                event(1, "b"),
+            ]
+            self.assertEqual(correlate_events(records), [])
+
+    def test_z_suffix_only_is_normalized(self):
+        result = correlate_events([
+            {**event(0, "a"), "timestamp": "2026-12-06T01:00:00Z"},
+            {**event(1, "b"), "timestamp": "2026-12-06T01:01:00Z"},
+        ])
+        self.assertEqual(len(result), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
