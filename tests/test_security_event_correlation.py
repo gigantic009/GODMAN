@@ -125,5 +125,33 @@ class CorrelationTests(unittest.TestCase):
             correlate_events(iter({} for _ in range(10_001)))
 
 
+
+    def test_malformed_identity_types_are_rejected_not_coerced(self):
+        base = event(0, "a")
+        for field in ("source", "event_id"):
+            for value in (None, 7, [], {}):
+                result = correlate_events([{**base, field: value}, event(1, "b")])
+                self.assertEqual(result, [])
+
+    def test_unicode_controls_are_rejected_before_normalization(self):
+        controls = ("\\n", "\\r", "\\t", "\\x7f", "\\u0085", "\\u009f",
+                    "\\u202e", "\\u2066")
+        for field in ("host", "category", "source", "event_id"):
+            for control in controls:
+                first = {**event(0, "alpha"), field: "valid" + control + "suffix"}
+                self.assertEqual(correlate_events([first, event(1, "beta")]), [])
+
+    def test_date_only_and_embedded_z_timestamps_are_rejected(self):
+        for timestamp in ("2026-12-06", "2026-12-06Z", "2026-12-06T01:00:00Zjunk"):
+            first = {**event(0, "alpha"), "timestamp": timestamp}
+            self.assertEqual(correlate_events([first, event(1, "beta")]), [])
+
+    def test_terminal_z_and_timezone_offsets_are_supported(self):
+        result = correlate_events([
+            {**event(0, "alpha"), "timestamp": "2026-12-06T01:00:00Z"},
+            {**event(1, "beta"), "timestamp": "2026-12-06T02:01:00+01:00"},
+        ])
+        self.assertEqual(len(result), 1)
+
 if __name__ == "__main__":
     unittest.main()
