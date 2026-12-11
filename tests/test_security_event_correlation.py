@@ -89,8 +89,6 @@ class CorrelationTests(unittest.TestCase):
              "category": "routine", "host": "pc", "event_id": str(i)}
             for i in range(10_000)
         ]
-        # The bounded 10k input must complete without repeatedly rescanning
-        # every overlapping same-category window; no cluster is expected.
         self.assertEqual(correlate_events(events, window_seconds=900), [])
 
     def test_late_category_can_correlate_with_trailing_dense_events(self):
@@ -123,6 +121,46 @@ class CorrelationTests(unittest.TestCase):
     def test_event_count_is_bounded(self):
         with self.assertRaises(ValueError):
             correlate_events(iter({} for _ in range(10_001)))
+
+    def test_control_characters_in_event_identity_are_rejected(self):
+        controls = ["pc" + chr(code) + "admin" for code in (10, 127, 0x202E, 0x2066)]
+        for hostile_host in controls:
+            result = correlate_events([
+                event(0, "login", hostile_host, "a"),
+                event(1, "alert", hostile_host, "b"),
+            ])
+            self.assertEqual(result, [], msg=repr(hostile_host))
+
+    def test_control_characters_in_category_and_event_id_are_rejected(self):
+        result = correlate_events([
+            event(0, "login" + chr(0x202E) + "_failure", "pc", "evt" + chr(0x2066) + "A"),
+            event(1, "alert", "pc", "evtB"),
+        ])
+        self.assertEqual(result, [])
+
+    def test_non_string_source_and_event_id_are_rejected(self):
+        for field in ("source", "event_id"):
+            for malformed in (None, 7, [], {}):
+                first = event(0, "login", "pc", "a")
+                second = event(1, "alert", "pc", "b")
+                first[field] = malformed
+                result = correlate_events([first, second])
+                self.assertEqual(result, [], msg=f"{field}={malformed!r}")
+
+
+    def test_edge_controls_are_rejected_before_identity_normalization(self):
+        cases = [
+            ("pc" + chr(10), "alert"),
+            ("pc", "alert" + chr(9)),
+            (chr(9) + "pc", "login"),
+            ("pc" + chr(13), "alert"),
+        ]
+        for host, category in cases:
+            result = correlate_events([
+                event(0, category, host, "a"),
+                event(1, "other", host, "b"),
+            ])
+            self.assertEqual(result, [], msg=f"host={host!r}, category={category!r}")
 
 
 if __name__ == "__main__":
