@@ -65,6 +65,18 @@ class OfflineInvestigationPipelineTests(unittest.TestCase):
             ],
         )
 
+    def test_high_term_count_observation_does_not_abort_report(self):
+        words = [f"term{i}" for i in range(100)]
+        report = run_offline_investigation(
+            [], [self.evidence(observation=" ".join(words))]
+        )
+        self.assertEqual(report["triage"]["valid_count"], 1)
+        self.assertEqual(len(report["playbook_guidance"]), 1)
+        self.assertIn(
+            "analyst review required",
+            report["playbook_guidance"][0]["guidance_status"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
