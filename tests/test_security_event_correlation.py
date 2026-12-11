@@ -89,8 +89,6 @@ class CorrelationTests(unittest.TestCase):
              "category": "routine", "host": "pc", "event_id": str(i)}
             for i in range(10_000)
         ]
-        # The bounded 10k input must complete without repeatedly rescanning
-        # every overlapping same-category window; no cluster is expected.
         self.assertEqual(correlate_events(events, window_seconds=900), [])
 
     def test_late_category_can_correlate_with_trailing_dense_events(self):
@@ -123,6 +121,31 @@ class CorrelationTests(unittest.TestCase):
     def test_event_count_is_bounded(self):
         with self.assertRaises(ValueError):
             correlate_events(iter({} for _ in range(10_001)))
+
+    def test_identity_unicode_controls_are_rejected(self):
+        controls = [chr(10), chr(13), chr(9), chr(127), chr(0x85),
+                    chr(0x9F), chr(0x202E), chr(0x2066)]
+        for field in ("host", "category", "source", "event_id"):
+            for control in controls:
+                record = event(0, "login", event_id="id")
+                record["source"] = "sensor"
+                record[field] = f"value{control}tail"
+                with self.subTest(field=field, codepoint=ord(control)):
+                    self.assertEqual(correlate_events([record]), [])
+
+    def test_non_string_source_and_event_id_are_rejected(self):
+        for field in ("source", "event_id"):
+            for value in (None, 42, [], {}):
+                record = event(0, "login", event_id="id")
+                record["source"] = "sensor"
+                record[field] = value
+                with self.subTest(field=field, value=value):
+                    self.assertEqual(correlate_events([record]), [])
+
+    def test_oversized_timestamp_is_rejected(self):
+        record = event(0, "login")
+        record["timestamp"] = "2026-12-06T01:00:00Z" + ("x" * 1000)
+        self.assertEqual(correlate_events([record]), [])
 
 
 if __name__ == "__main__":
