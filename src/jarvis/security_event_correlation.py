@@ -1,6 +1,7 @@
 """Deterministic, explainable correlation for defensive security event records."""
 from __future__ import annotations
 
+import unicodedata
 from datetime import datetime, timezone
 from typing import Any, Iterable
 
@@ -9,13 +10,22 @@ MAX_HOST_LENGTH = 160
 MAX_CATEGORY_LENGTH = 80
 MAX_SOURCE_LENGTH = 80
 MAX_EVENT_ID_LENGTH = 120
+MAX_TIMESTAMP_LENGTH = 64
+
+
+def _has_identity_controls(value: str) -> bool:
+    """Reject control/format characters that can disguise logged identities."""
+    return any(unicodedata.category(char) in {"Cc", "Cf"} for char in value)
 
 
 def _parse_time(value: Any) -> datetime | None:
-    if not isinstance(value, str) or not value.strip():
+    if not isinstance(value, str) or not value.strip() or len(value) > MAX_TIMESTAMP_LENGTH:
         return None
+    normalized = value.strip()
+    if normalized.endswith("Z"):
+        normalized = normalized[:-1] + "+00:00"
     try:
-        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(normalized)
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=timezone.utc)
         return parsed.astimezone(timezone.utc)
@@ -27,8 +37,9 @@ def correlate_events(events: Iterable[dict[str, Any]], window_seconds: int = 900
     """Return bounded, non-overlapping same-host clusters; never a threat verdict.
 
     Events without stable bounded identity fields are deliberately excluded.
-    Identity values are rejected when oversized, never truncated: truncation can
-    merge distinct hosts/categories or make evidence identifiers collide.
+    Identity values are rejected when oversized or containing Unicode controls,
+    never truncated or silently rewritten: either can merge distinct identities
+    or make analyst-visible evidence misleading.
     """
     if isinstance(window_seconds, bool) or not isinstance(window_seconds, int):
         raise ValueError("window_seconds must be an integer")
@@ -49,23 +60,30 @@ def correlate_events(events: Iterable[dict[str, Any]], window_seconds: int = 900
         if not isinstance(host_value, str) or not host_value.strip():
             continue
 
-        host = host_value.strip()
-        category = category_value.strip().lower()
         source = event.get("source", "unspecified")
         event_id = event.get("event_id", "")
-        if len(host) > MAX_HOST_LENGTH or len(category) > MAX_CATEGORY_LENGTH:
+        # Bound raw strings before Unicode scanning or normalization.
+        if len(host_value) > MAX_HOST_LENGTH or len(category_value) > MAX_CATEGORY_LENGTH:
             continue
-        if isinstance(source, str) and len(source) > MAX_SOURCE_LENGTH:
+        if not isinstance(source, str) or not isinstance(event_id, str):
             continue
-        if isinstance(event_id, str) and len(event_id) > MAX_EVENT_ID_LENGTH:
+        if len(source) > MAX_SOURCE_LENGTH or len(event_id) > MAX_EVENT_ID_LENGTH:
+            continue
+        if any(_has_identity_controls(value) for value in
+               (host_value, category_value, source, event_id)):
+            continue
+
+        host = host_value.strip()
+        category = category_value.strip().lower()
+        if not host or not category:
             continue
 
         record = {
             "timestamp": timestamp.isoformat(),
             "category": category,
             "host": host,
-            "source": source if isinstance(source, str) else "unspecified",
-            "event_id": event_id if isinstance(event_id, str) else "",
+            "source": source,
+            "event_id": event_id,
         }
         by_host.setdefault(host, []).append((timestamp, record))
 
@@ -100,10 +118,8 @@ def correlate_events(events: Iterable[dict[str, Any]], window_seconds: int = 900
                 })
                 index = end
             else:
-                # Advance to the end of the scanned window, retaining its last
-                # event as the next anchor so a later category can still join
-                # the trailing events. Advancing by one rescans dense benign
-                # same-category windows quadratically (up to 10,000 input rows).
+                # Retain the final event as the next anchor so a later category
+                # can still join trailing events without rescanning the window.
                 index = max(index + 1, end - 1)
 
     clusters.sort(key=lambda item: (item["start"], item["host"], item["end"]))
