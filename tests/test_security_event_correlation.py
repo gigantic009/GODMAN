@@ -107,6 +107,32 @@ class CorrelationTests(unittest.TestCase):
         result = correlate_events(events, window_seconds=900)
         self.assertTrue(any("alert" in cluster["categories"] for cluster in result))
 
+    def test_malformed_source_and_event_id_types_are_rejected(self):
+        for field in ("source", "event_id"):
+            for value in (None, 7, [], {}):
+                first = event(0, "login", event_id="a")
+                second = event(1, "alert", event_id="b")
+                second[field] = value
+                self.assertEqual(correlate_events([first, second]), [])
+
+    def test_unicode_controls_are_rejected_before_normalization(self):
+        controls = (chr(10), chr(13), chr(9), chr(127), chr(0x85),
+                    chr(0x9F), chr(0x202E), chr(0x2066))
+        for field in ("host", "category", "source", "event_id"):
+            for control in controls:
+                first = event(0, "login", event_id="a")
+                second = event(1, "alert", event_id="b")
+                second[field] = ("pc" if field == "host" else
+                                 "alert" if field == "category" else
+                                 "sensor" if field == "source" else "id") + control
+                self.assertEqual(correlate_events([first, second]), [])
+
+    def test_oversized_timestamp_is_rejected_before_parsing(self):
+        first = event(0, "login", event_id="a")
+        second = event(1, "alert", event_id="b")
+        second["timestamp"] = "2" * 65
+        self.assertEqual(correlate_events([first, second]), [])
+
     def test_window_validation(self):
         for value in (0, 86401, True, "900"):
             with self.assertRaises(ValueError):
