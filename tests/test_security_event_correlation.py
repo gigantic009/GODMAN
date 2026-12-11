@@ -149,7 +149,13 @@ class CorrelationTests(unittest.TestCase):
 
 
     def test_edge_controls_are_rejected_before_identity_normalization(self):
-        for host, category in (("pc\\n", "alert"), ("pc", "alert\\t"), ("\\tpc", "login")):
+        cases = [
+            ("pc" + chr(10), "alert"),
+            ("pc", "alert" + chr(9)),
+            (chr(9) + "pc", "login"),
+            ("pc" + chr(13), "alert"),
+        ]
+        for host, category in cases:
             result = correlate_events([
                 event(0, category, host, "a"),
                 event(1, "other", host, "b"),
