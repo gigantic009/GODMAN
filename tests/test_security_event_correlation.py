@@ -41,6 +41,12 @@ class CorrelationTests(unittest.TestCase):
         ])
         self.assertEqual(len(result), 1)
 
+    def test_date_only_timestamp_is_not_assumed_to_be_midnight(self):
+        self.assertEqual(correlate_events([
+            {"timestamp": "2026-12-06", "category": "a", "host": "pc"},
+            {"timestamp": "2026-12-06T01:01:00Z", "category": "b", "host": "pc"},
+        ]), [])
+
     def test_multiple_separate_clusters_are_returned(self):
         result = correlate_events([
             event(0, "a", event_id="1"), event(2, "b", event_id="2"),
@@ -89,8 +95,6 @@ class CorrelationTests(unittest.TestCase):
              "category": "routine", "host": "pc", "event_id": str(i)}
             for i in range(10_000)
         ]
-        # The bounded 10k input must complete without repeatedly rescanning
-        # every overlapping same-category window; no cluster is expected.
         self.assertEqual(correlate_events(events, window_seconds=900), [])
 
     def test_late_category_can_correlate_with_trailing_dense_events(self):
