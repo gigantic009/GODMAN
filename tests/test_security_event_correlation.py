@@ -126,7 +126,7 @@ class CorrelationTests(unittest.TestCase):
 
 
     def test_identity_controls_are_rejected_before_normalization(self):
-        for control in (chr(10), chr(13), chr(9), chr(127), chr(0x202E), chr(0x2066)):
+        for control in (chr(10), chr(13), chr(9), chr(127), chr(0x85), chr(0x9F), chr(0x202E), chr(0x2066)):
             result = correlate_events([
                 event(0, "login", "pc" + control),
                 event(1, "alert", "pc"),
