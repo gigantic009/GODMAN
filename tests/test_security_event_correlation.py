@@ -115,8 +115,10 @@ class CorrelationTests(unittest.TestCase):
             self.assertEqual(correlate_events([first, second]), [])
 
     def test_unicode_control_and_format_characters_are_rejected(self):
+        # Construct actual code points; escaped text like "\\u0085" is not a control.
+        controls = (chr(0x0085), chr(0x009F), chr(0x202E), chr(0x2066))
         for field in ("host", "category", "source", "event_id"):
-            for control in ("\\u0085", "\\u009f", "\\u202e", "\\u2066"):
+            for control in controls:
                 first = {**event(0, "a"), field: "bad" + control + "value"}
                 second = event(1, "b")
                 self.assertEqual(correlate_events([first, second]), [])
