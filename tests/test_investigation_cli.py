@@ -19,7 +19,7 @@ class InvestigationCliTests(unittest.TestCase):
             path.write_text(json.dumps(payload), encoding="utf-8")
             stdout, stderr = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-                with unittest.mock.patch(
+                with patch(
                     "sys.argv", ["godman-investigate", str(path), *extra_args]
                 ):
                     code = main()
