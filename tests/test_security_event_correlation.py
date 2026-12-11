@@ -123,7 +123,7 @@ class CorrelationTests(unittest.TestCase):
             correlate_events(iter({} for _ in range(10_001)))
 
     def test_control_characters_in_event_identity_are_rejected(self):
-        controls = ["pc\\nadmin", "pc\\x7fadmin", "pc\\u202eadmin", "pc\\u2066admin"]
+        controls = ["pc" + chr(code) + "admin" for code in (10, 127, 0x202E, 0x2066)]
         for hostile_host in controls:
             result = correlate_events([
                 event(0, "login", hostile_host, "a"),
@@ -133,7 +133,7 @@ class CorrelationTests(unittest.TestCase):
 
     def test_control_characters_in_category_and_event_id_are_rejected(self):
         result = correlate_events([
-            event(0, "login\\u202e_failure", "pc", "evt\\u2066A"),
+            event(0, "login" + chr(0x202E) + "_failure", "pc", "evt" + chr(0x2066) + "A"),
             event(1, "alert", "pc", "evtB"),
         ])
         self.assertEqual(result, [])
