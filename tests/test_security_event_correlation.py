@@ -120,7 +120,7 @@ class CorrelationTests(unittest.TestCase):
 
     def test_event_count_is_bounded(self):
         with self.assertRaises(ValueError):
-            correlate_events(iter({} for _ in range(10_001))
+            correlate_events(iter({} for _ in range(10_001)))
 
     def test_control_characters_in_event_identity_are_rejected(self):
         controls = ["pc\\nadmin", "pc\\x7fadmin", "pc\\u202eadmin", "pc\\u2066admin"]
