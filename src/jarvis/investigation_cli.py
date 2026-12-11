@@ -15,7 +15,7 @@ from .investigation_pipeline import run_offline_investigation
 
 MAX_INPUT_BYTES = 5 * 1024 * 1024
 MAX_RECORDS = 10_000
-EVENT_FIELDS = {"timestamp", "host", "category", "event_id", "details"}
+EVENT_FIELDS = {"timestamp", "host", "category", "source", "event_id"}
 EVIDENCE_FIELDS = {
     "finding_type", "asset", "observation", "evidence_ref", "severity",
     "confidence", "exposure", "remediation", "verified",
