@@ -14,6 +14,7 @@ from .evidence_triage import Evidence, build_report
 from .security_event_correlation import correlate_events
 
 MAX_FINDINGS = 10_000
+MAX_GUIDANCE_FINDINGS = 100
 MAX_PLAYBOOKS_PER_FINDING = 3
 MAX_QUERY_LENGTH = 4096
 MAX_QUERY_TERMS = 64
@@ -44,14 +45,16 @@ def run_offline_investigation(
     Events and observations are supplied by the caller. Correlation output is
     kept separate from evidence triage: a heuristic cluster is not automatically
     promoted to a finding, and no caller verification flag is authenticated.
+    Playbook guidance is intentionally capped to bound repeated lookup work.
     """
     clusters = correlate_events(events, window_seconds=window_seconds)
     triage = build_report(observations)
     if triage["input_count"] > MAX_FINDINGS:
         raise ValueError(f"observations exceeds safety limit ({MAX_FINDINGS})")
 
+    selected_findings = triage["findings"][:MAX_GUIDANCE_FINDINGS]
     guidance = []
-    for finding in triage["findings"]:
+    for finding in selected_findings:
         query = _bounded_playbook_query(
             f"{finding['finding_type']} {finding['observation']}"
         )
@@ -63,6 +66,7 @@ def run_offline_investigation(
             "guidance_status": "offline reference suggestions; analyst review required",
         })
 
+    omitted_guidance = max(0, len(triage["findings"]) - len(guidance))
     return {
         "report_type": "offline_investigation",
         "pipeline": [
@@ -80,9 +84,12 @@ def run_offline_investigation(
         },
         "triage": triage,
         "playbook_guidance": guidance,
+        "playbook_guidance_omitted_count": omitted_guidance,
+        "playbook_guidance_limit": MAX_GUIDANCE_FINDINGS,
         "scope_note": (
             "Offline composition only. No collection, network access, target scanning, "
             "payload execution, evidence authentication, or remediation occurred. "
-            "Triage scores and caller verification flags are advisory."
+            "Triage scores and caller verification flags are advisory. Playbook guidance "
+            "is capped at 100 findings; remaining findings stay in triage without lookup."
         ),
     }
