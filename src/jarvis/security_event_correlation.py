@@ -3,19 +3,31 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import Any, Iterable
+import unicodedata
 
 MAX_EVENTS = 10_000
 MAX_HOST_LENGTH = 160
 MAX_CATEGORY_LENGTH = 80
 MAX_SOURCE_LENGTH = 80
 MAX_EVENT_ID_LENGTH = 120
+MAX_TIMESTAMP_LENGTH = 64
 
 
 def _parse_time(value: Any) -> datetime | None:
-    if not isinstance(value, str) or not value.strip():
+    # Bound and validate raw text before trimming or invoking the parser.
+    if not isinstance(value, str) or not value or len(value) > MAX_TIMESTAMP_LENGTH:
         return None
+    if any(unicodedata.category(char) in {"Cc", "Cf"} for char in value):
+        return None
+    text = value.strip()
+    # A date alone is not an event time; do not invent midnight.
+    if not text or "T" not in text.upper():
+        return None
+    # Accept only a terminal UTC designator, not arbitrary embedded Z chars.
+    if text.endswith(("Z", "z")):
+        text = text[:-1] + "+00:00"
     try:
-        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(text)
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=timezone.utc)
         return parsed.astimezone(timezone.utc)
@@ -49,15 +61,24 @@ def correlate_events(events: Iterable[dict[str, Any]], window_seconds: int = 900
         if not isinstance(host_value, str) or not host_value.strip():
             continue
 
-        host = host_value.strip()
-        category = category_value.strip().lower()
         source = event.get("source", "unspecified")
         event_id = event.get("event_id", "")
-        if len(host) > MAX_HOST_LENGTH or len(category) > MAX_CATEGORY_LENGTH:
+        # Reject malformed types; coercion can collapse distinct identities.
+        if not isinstance(source, str) or not isinstance(event_id, str):
             continue
-        if isinstance(source, str) and len(source) > MAX_SOURCE_LENGTH:
+        # Bound raw values before Unicode scanning and normalization.
+        if (len(host_value) > MAX_HOST_LENGTH or
+                len(category_value) > MAX_CATEGORY_LENGTH or
+                len(source) > MAX_SOURCE_LENGTH or
+                len(event_id) > MAX_EVENT_ID_LENGTH):
             continue
-        if isinstance(event_id, str) and len(event_id) > MAX_EVENT_ID_LENGTH:
+        identity_values = (host_value, category_value, source, event_id)
+        if any(unicodedata.category(char) in {"Cc", "Cf"}
+               for value in identity_values for char in value):
+            continue
+        host = host_value.strip()
+        category = category_value.strip().lower()
+        if not host or not category:
             continue
 
         record = {

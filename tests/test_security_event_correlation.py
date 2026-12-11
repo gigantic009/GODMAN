@@ -107,6 +107,35 @@ class CorrelationTests(unittest.TestCase):
         result = correlate_events(events, window_seconds=900)
         self.assertTrue(any("alert" in cluster["categories"] for cluster in result))
 
+    def test_malformed_identity_types_are_rejected_not_coerced(self):
+        base = event(0, "a")
+        for field, value in (("source", 7), ("event_id", None), ("source", []), ("event_id", {})):
+            first = {**base, field: value}
+            second = event(1, "b")
+            self.assertEqual(correlate_events([first, second]), [])
+
+    def test_unicode_control_and_format_characters_are_rejected(self):
+        # Construct actual code points; escaped text like "\\u0085" is not a control.
+        controls = (chr(0x0085), chr(0x009F), chr(0x202E), chr(0x2066))
+        for field in ("host", "category", "source", "event_id"):
+            for control in controls:
+                first = {**event(0, "a"), field: "bad" + control + "value"}
+                second = event(1, "b")
+                self.assertEqual(correlate_events([first, second]), [])
+
+    def test_timestamp_length_and_date_only_are_rejected(self):
+        for timestamp in ("2026-12-06", "x" * 65, "2026-12-06T01:00:00Zbad"):
+            first = {**event(0, "a"), "timestamp": timestamp}
+            second = event(1, "b")
+            self.assertEqual(correlate_events([first, second]), [])
+
+    def test_terminal_utc_designator_and_offset_are_accepted(self):
+        result = correlate_events([
+            {**event(0, "a"), "timestamp": "2026-12-06T01:00:00Z"},
+            {**event(1, "b"), "timestamp": "2026-12-06T02:01:00+01:00"},
+        ])
+        self.assertEqual(len(result), 1)
+
     def test_window_validation(self):
         for value in (0, 86401, True, "900"):
             with self.assertRaises(ValueError):
