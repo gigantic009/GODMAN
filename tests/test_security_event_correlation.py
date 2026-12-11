@@ -148,5 +148,14 @@ class CorrelationTests(unittest.TestCase):
                 self.assertEqual(result, [], msg=f"{field}={malformed!r}")
 
 
+    def test_edge_controls_are_rejected_before_identity_normalization(self):
+        for host, category in (("pc\\n", "alert"), ("pc", "alert\\t"), ("\\tpc", "login")):
+            result = correlate_events([
+                event(0, category, host, "a"),
+                event(1, "other", host, "b"),
+            ])
+            self.assertEqual(result, [], msg=f"host={host!r}, category={category!r}")
+
+
 if __name__ == "__main__":
     unittest.main()
