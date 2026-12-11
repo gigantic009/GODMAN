@@ -34,6 +34,7 @@ class OfflineInvestigationPipelineTests(unittest.TestCase):
         self.assertEqual(report["correlation"]["cluster_count"], 1)
         self.assertEqual(report["triage"]["valid_count"], 1)
         self.assertEqual(len(report["playbook_guidance"]), 1)
+        self.assertEqual(report["playbook_guidance_omitted_count"], 0)
         self.assertTrue(report["playbook_guidance"][0]["playbooks"])
         self.assertIn("not authenticated", report["triage"]["findings"][0]["limitations"])
 
@@ -76,6 +77,18 @@ class OfflineInvestigationPipelineTests(unittest.TestCase):
             "analyst review required",
             report["playbook_guidance"][0]["guidance_status"],
         )
+
+    def test_playbook_lookup_work_is_capped_and_omissions_are_reported(self):
+        observations = [
+            self.evidence(evidence_ref=f"fixture:case-{i:03d}", asset=f"host-{i:03d}")
+            for i in range(101)
+        ]
+        report = run_offline_investigation([], observations)
+        self.assertEqual(report["triage"]["valid_count"], 101)
+        self.assertEqual(len(report["playbook_guidance"]), 100)
+        self.assertEqual(report["playbook_guidance_omitted_count"], 1)
+        self.assertEqual(report["playbook_guidance_limit"], 100)
+        self.assertIn("remaining findings stay in triage", report["scope_note"])
 
 
 if __name__ == "__main__":
