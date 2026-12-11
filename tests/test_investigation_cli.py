@@ -1,0 +1,75 @@
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from jarvis.investigation_cli import main
+
+
+class InvestigationCliTests(unittest.TestCase):
+    def invoke(self, payload, extra_args=()):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "case.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                with unittest.mock.patch(
+                    "sys.argv", ["godman-investigate", str(path), *extra_args]
+                ):
+                    code = main()
+            return code, stdout.getvalue(), stderr.getvalue()
+
+    def evidence(self):
+        return {
+            "finding_type": "endpoint hardening review",
+            "asset": "fixture.local",
+            "observation": "Firewall posture requires analyst verification",
+            "evidence_ref": "fixture:case-1",
+            "severity": "medium",
+            "confidence": "medium",
+            "exposure": "internal",
+            "remediation": "Review the local firewall policy.",
+            "verified": False,
+        }
+
+    def test_valid_input_emits_unified_json_report(self):
+        code, output, error = self.invoke({"events": [], "observations": [self.evidence()]})
+        report = json.loads(output)
+        self.assertEqual(code, 0)
+        self.assertEqual(error, "")
+        self.assertEqual(report["report_type"], "offline_investigation")
+        self.assertEqual(report["triage"]["valid_count"], 1)
+        self.assertIn("No collection", report["scope_note"])
+
+    def test_unknown_top_level_fields_are_rejected(self):
+        code, output, error = self.invoke(
+            {"events": [], "observations": [], "execute": True}
+        )
+        self.assertEqual(code, 2)
+        self.assertEqual(output, "")
+        self.assertIn("invalid_schema", error)
+
+    def test_unknown_event_fields_are_rejected(self):
+        code, output, error = self.invoke(
+            {"events": [{"timestamp": "2026-12-12T00:00:00Z", "host": "fixture",
+                        "category": "login", "raw_command": "ignored"}],
+             "observations": []}
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("invalid_schema", error)
+
+    def test_invalid_window_is_rejected_before_processing(self):
+        code, output, error = self.invoke(
+            {"events": [], "observations": []}, ("--window-seconds", "0")
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("invalid_window", error)
+
+
+if __name__ == "__main__":
+    unittest.main()
