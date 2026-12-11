@@ -55,6 +55,9 @@ def correlate_events(events: Iterable[dict[str, Any]], window_seconds: int = 900
             continue
         if not isinstance(host_value, str) or not host_value.strip():
             continue
+        # Validate raw identity before strip/lowercase can erase controls.
+        if _has_forbidden_controls(host_value) or _has_forbidden_controls(category_value):
+            continue
 
         host = host_value.strip()
         category = category_value.strip().lower()
