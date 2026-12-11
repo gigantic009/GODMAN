@@ -12,7 +12,7 @@ MAX_CATEGORY_LENGTH = 80
 MAX_SOURCE_LENGTH = 80
 MAX_EVENT_ID_LENGTH = 120
 MAX_TIMESTAMP_LENGTH = 64
-_TIMESTAMP_WITH_TIME = re.compile(r"^\\d{4}-\\d{2}-\\d{2}[Tt ]\\d{2}:\\d{2}(?::\\d{2}(?:[.,]\\d{1,6})?)?(?:Z|z|[+-]\\d{2}:?\\d{2})?$")
+_TIMESTAMP_WITH_TIME = re.compile(r"^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}(?::\d{2}(?:[.,]\d{1,6})?)?(?:Z|z|[+-]\d{2}:?\d{2})?$")
 
 
 def _has_forbidden_controls(value: str) -> bool:
