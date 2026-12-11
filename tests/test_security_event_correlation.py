@@ -41,6 +41,12 @@ class CorrelationTests(unittest.TestCase):
         ])
         self.assertEqual(len(result), 1)
 
+    def test_date_only_timestamp_is_not_assumed_to_be_midnight(self):
+        self.assertEqual(correlate_events([
+            {"timestamp": "2026-12-06", "category": "a", "host": "pc"},
+            {"timestamp": "2026-12-06T01:01:00Z", "category": "b", "host": "pc"},
+        ]), [])
+
     def test_multiple_separate_clusters_are_returned(self):
         result = correlate_events([
             event(0, "a", event_id="1"), event(2, "b", event_id="2"),
@@ -89,8 +95,6 @@ class CorrelationTests(unittest.TestCase):
              "category": "routine", "host": "pc", "event_id": str(i)}
             for i in range(10_000)
         ]
-        # The bounded 10k input must complete without repeatedly rescanning
-        # every overlapping same-category window; no cluster is expected.
         self.assertEqual(correlate_events(events, window_seconds=900), [])
 
     def test_late_category_can_correlate_with_trailing_dense_events(self):
@@ -106,6 +110,32 @@ class CorrelationTests(unittest.TestCase):
         })
         result = correlate_events(events, window_seconds=900)
         self.assertTrue(any("alert" in cluster["categories"] for cluster in result))
+
+    def test_malformed_source_and_event_id_types_are_rejected(self):
+        for field in ("source", "event_id"):
+            for value in (None, 7, [], {}):
+                first = event(0, "login", event_id="a")
+                second = event(1, "alert", event_id="b")
+                second[field] = value
+                self.assertEqual(correlate_events([first, second]), [])
+
+    def test_unicode_controls_are_rejected_before_normalization(self):
+        controls = (chr(10), chr(13), chr(9), chr(127), chr(0x85),
+                    chr(0x9F), chr(0x202E), chr(0x2066))
+        for field in ("host", "category", "source", "event_id"):
+            for control in controls:
+                first = event(0, "login", event_id="a")
+                second = event(1, "alert", event_id="b")
+                second[field] = ("pc" if field == "host" else
+                                 "alert" if field == "category" else
+                                 "sensor" if field == "source" else "id") + control
+                self.assertEqual(correlate_events([first, second]), [])
+
+    def test_oversized_timestamp_is_rejected_before_parsing(self):
+        first = event(0, "login", event_id="a")
+        second = event(1, "alert", event_id="b")
+        second["timestamp"] = "2" * 65
+        self.assertEqual(correlate_events([first, second]), [])
 
     def test_window_validation(self):
         for value in (0, 86401, True, "900"):
