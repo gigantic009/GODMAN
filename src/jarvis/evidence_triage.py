@@ -5,6 +5,7 @@ or infer that a vulnerability exists without evidence supplied by the caller.
 """
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import asdict, dataclass
 from typing import Iterable
 
@@ -29,6 +30,11 @@ _EXPOSURE = {"internet": 1.25, "internal": 1.0, "local": 0.75, "unknown": 1.0}
 _MAX_REPORT_RECORDS = 10_000
 
 
+def _has_unicode_format_controls(value: str) -> bool:
+    """Detect invisible Unicode formatting and line-separator characters in identity keys."""
+    return any(unicodedata.category(char) in {"Cf", "Zl", "Zp"} for char in value)
+
+
 def validate_evidence(item: Evidence) -> list[str]:
     errors = []
     if not isinstance(item, Evidence):
@@ -39,6 +45,8 @@ def validate_evidence(item: Evidence) -> list[str]:
             errors.append(f"{field} must be a non-empty string")
         elif len(value) > 4000:
             errors.append(f"{field} exceeds 4000 characters")
+        elif field in ("finding_type", "asset", "evidence_ref") and _has_unicode_format_controls(value):
+            errors.append(f"{field} must not contain invisible Unicode format controls")
     if not isinstance(item.severity, str) or item.severity not in _SEVERITY:
         errors.append("severity must be critical, high, medium, low, or info")
     if not isinstance(item.confidence, str) or item.confidence not in _CONFIDENCE:
