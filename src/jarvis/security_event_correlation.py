@@ -57,20 +57,23 @@ def correlate_events(events: Iterable[dict[str, Any]], window_seconds: int = 900
 
         source = event.get("source", "unspecified")
         event_id = event.get("event_id", "")
+        # Reject oversized raw values before scanning them for Unicode controls.
+        # This keeps validation cost bounded even for adversarially huge strings.
+        if (len(host_value) > MAX_HOST_LENGTH
+                or len(category_value) > MAX_CATEGORY_LENGTH):
+            continue
         # Identity fields must be valid as supplied: reject rather than silently
         # coercing malformed types or trimming control characters into validity.
         if not isinstance(source, str) or not isinstance(event_id, str):
             continue
-        if any(_has_identity_control(value) for value in
-               (host_value, category_value, source, event_id)):
+        if (len(source) > MAX_SOURCE_LENGTH or len(event_id) > MAX_EVENT_ID_LENGTH):
+            continue
+        if any(_has_identity_control(value) for
+               value in (host_value, category_value, source, event_id)):
             continue
 
         host = host_value.strip()
         category = category_value.strip().lower()
-        if (len(host) > MAX_HOST_LENGTH or len(category) > MAX_CATEGORY_LENGTH
-                or len(source) > MAX_SOURCE_LENGTH
-                or len(event_id) > MAX_EVENT_ID_LENGTH):
-            continue
 
         record = {
             "timestamp": timestamp.isoformat(),
