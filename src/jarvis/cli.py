@@ -33,6 +33,8 @@ Commands:
   /recall WORDS         Search saved memories
   /memories             Show recent saved memories
   /forget ID            Delete one saved memory
+  /privacy-export       Export saved memory and chat to a local JSON file
+  /forget-all           Delete all saved memory and conversation history (confirmation required)
   /voice                Start push-to-talk voice mode (optional dependencies)
   /exit                 Quit GODMAN
 
@@ -208,6 +210,27 @@ def main() -> None:
                 print("Memory deleted." if memory.forget(memory_id) else "Memory not found.")
             except (ValueError, IndexError):
                 print("Usage: /forget ID")
+            continue
+        if raw == "/privacy-export":
+            export_path = data_dir / "privacy-export.json"
+            try:
+                export_path.write_text(
+                    json.dumps(memory.export_data(), indent=2, ensure_ascii=False),
+                    encoding="utf-8",
+                )
+                print(f"Privacy export created locally: {export_path.resolve()}")
+                print("Protect this file: it contains saved notes and conversation text.")
+            except OSError as exc:
+                print(f"Could not write privacy export: {exc}")
+            continue
+        if raw == "/forget-all":
+            confirmation = input(
+                "This permanently deletes all saved memories and conversation history. Type DELETE ALL to confirm: "
+            ).strip()
+            if confirmation == "DELETE ALL":
+                print(f"Deleted {memory.forget_all()} stored rows.")
+            else:
+                print("Cancelled; no data was deleted.")
             continue
         if raw == "/voice":
             _run_voice(assistant)
