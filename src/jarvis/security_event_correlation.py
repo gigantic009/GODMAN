@@ -23,6 +23,10 @@ def _parse_time(value: Any) -> datetime | None:
         return None
     if _has_forbidden_controls(value):
         return None
+    # A date alone is not an observation time; requiring a time separator
+    # avoids silently treating YYYY-MM-DD as midnight and overstating freshness.
+    if len(value) < 11 or value[10] not in ("T", "t", " "):
+        return None
     normalized = value[:-1] + "+00:00" if value.endswith("Z") else value
     try:
         parsed = datetime.fromisoformat(normalized)
