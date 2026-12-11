@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, timezone, timedelta
 
-from src.jarvis.security_event_correlation import correlate_events
+from src.jarvis.security_event_correlation import correlate_events, _parse_time
 
 
 def event(minute, category, host="pc", event_id=""):
@@ -41,6 +41,13 @@ class CorrelationTests(unittest.TestCase):
         ])
         self.assertEqual(len(result), 1)
 
+    def test_date_only_timestamp_is_rejected_not_assumed_midnight(self):
+        self.assertIsNone(_parse_time("2026-12-06"))
+
+    def test_oversized_or_controlled_timestamp_is_rejected(self):
+        self.assertIsNone(_parse_time("2026-12-06T01:00:00Z" + "x" * 65))
+        self.assertIsNone(_parse_time("2026-12-06T01:00:00\nZ"))
+
     def test_multiple_separate_clusters_are_returned(self):
         result = correlate_events([
             event(0, "a", event_id="1"), event(2, "b", event_id="2"),
@@ -77,10 +84,28 @@ class CorrelationTests(unittest.TestCase):
     def test_oversized_categories_are_rejected_not_truncated_into_diversity(self):
         prefix = "category" + ("x" * 72)
         result = correlate_events([
-            event(0, prefix + "A", "pc"),
-            event(1, prefix + "B", "pc"),
+            event(0, prefix + "A", "pc"), event(1, prefix + "B", "pc"),
         ])
         self.assertEqual(result, [])
+
+    def test_unicode_controls_are_rejected_before_normalization(self):
+        controls = ["\n", "\r", "\t", chr(127), chr(0x85), chr(0x9F),
+                    chr(0x202E), chr(0x2066)]
+        for control in controls:
+            for field in ("host", "category", "source", "event_id"):
+                with self.subTest(control=repr(control), field=field):
+                    record = event(0, "routine")
+                    record[field] = "identity" + control
+                    self.assertEqual(correlate_events([record]), [])
+
+    def test_non_string_source_and_event_id_are_rejected(self):
+        for value in (None, 3, [], {}):
+            for field in ("source", "event_id"):
+                with self.subTest(value=value, field=field):
+                    first = event(0, "a")
+                    second = event(1, "b")
+                    first[field] = value
+                    self.assertEqual(correlate_events([first, second]), [])
 
     def test_dense_single_category_input_keeps_linear_window_advancement(self):
         base = datetime(2026, 12, 6, tzinfo=timezone.utc)
@@ -89,8 +114,6 @@ class CorrelationTests(unittest.TestCase):
              "category": "routine", "host": "pc", "event_id": str(i)}
             for i in range(10_000)
         ]
-        # The bounded 10k input must complete without repeatedly rescanning
-        # every overlapping same-category window; no cluster is expected.
         self.assertEqual(correlate_events(events, window_seconds=900), [])
 
     def test_late_category_can_correlate_with_trailing_dense_events(self):
