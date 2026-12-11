@@ -3,12 +3,18 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import Any, Iterable
+import unicodedata
 
 MAX_EVENTS = 10_000
 MAX_HOST_LENGTH = 160
 MAX_CATEGORY_LENGTH = 80
 MAX_SOURCE_LENGTH = 80
 MAX_EVENT_ID_LENGTH = 120
+
+
+def _has_identity_control(value: str) -> bool:
+    """Reject Unicode control/format characters in analyst-visible identities."""
+    return any(unicodedata.category(char) in {"Cc", "Cf"} for char in value)
 
 
 def _parse_time(value: Any) -> datetime | None:
@@ -49,23 +55,32 @@ def correlate_events(events: Iterable[dict[str, Any]], window_seconds: int = 900
         if not isinstance(host_value, str) or not host_value.strip():
             continue
 
-        host = host_value.strip()
-        category = category_value.strip().lower()
         source = event.get("source", "unspecified")
         event_id = event.get("event_id", "")
-        if len(host) > MAX_HOST_LENGTH or len(category) > MAX_CATEGORY_LENGTH:
+        # Reject oversized raw values before scanning them for Unicode controls.
+        # This keeps validation cost bounded even for adversarially huge strings.
+        if (len(host_value) > MAX_HOST_LENGTH
+                or len(category_value) > MAX_CATEGORY_LENGTH):
             continue
-        if isinstance(source, str) and len(source) > MAX_SOURCE_LENGTH:
+        # Identity fields must be valid as supplied: reject rather than silently
+        # coercing malformed types or trimming control characters into validity.
+        if not isinstance(source, str) or not isinstance(event_id, str):
             continue
-        if isinstance(event_id, str) and len(event_id) > MAX_EVENT_ID_LENGTH:
+        if (len(source) > MAX_SOURCE_LENGTH or len(event_id) > MAX_EVENT_ID_LENGTH):
             continue
+        if any(_has_identity_control(value) for
+               value in (host_value, category_value, source, event_id)):
+            continue
+
+        host = host_value.strip()
+        category = category_value.strip().lower()
 
         record = {
             "timestamp": timestamp.isoformat(),
             "category": category,
             "host": host,
-            "source": source if isinstance(source, str) else "unspecified",
-            "event_id": event_id if isinstance(event_id, str) else "",
+            "source": source,
+            "event_id": event_id,
         }
         by_host.setdefault(host, []).append((timestamp, record))
 

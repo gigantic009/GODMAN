@@ -124,6 +124,25 @@ class CorrelationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             correlate_events(iter({} for _ in range(10_001)))
 
+    def test_malformed_source_and_event_id_types_are_rejected(self):
+        for field in ("source", "event_id"):
+            for value in (None, 7, [], {}):
+                first = event(0, "login", event_id="a")
+                second = event(1, "alert", event_id="b")
+                second[field] = value
+                self.assertEqual(correlate_events([first, second]), [])
+
+    def test_identity_control_characters_are_rejected_before_normalization(self):
+        controls = (chr(10), chr(13), chr(9), chr(127), chr(0x85),
+                    chr(0x9F), chr(0x202E), chr(0x2066))
+        for field in ("host", "category", "source", "event_id"):
+            for control in controls:
+                first = event(0, "login", event_id="a")
+                second = event(1, "alert", event_id="b")
+                second[field] = f"bad{control}identity"
+                self.assertEqual(correlate_events([first, second]), [],
+                                 (field, hex(ord(control))))
+
 
 if __name__ == "__main__":
     unittest.main()
