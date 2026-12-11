@@ -16,6 +16,7 @@ Use this page to find project documentation by topic.
 - [Autonomous defence architecture](AUTONOMOUS_DEFENCE_ARCHITECTURE.md)
 - [Open-source integrations](OPEN_SOURCE_SECURITY_INTEGRATIONS.md)
 - [Defensive playbook engine](DEFENSIVE_PLAYBOOK_ENGINE.md) — offline playbook search, safe corpus metadata validation and content hashing.
+- [Defensive intelligence ingestion](DEFENSIVE_INTELLIGENCE_INGESTION.md) — proposed bounded feed parsing, provenance, and detection-rule lifecycle requirements.
 - [Security policy](SECURITY.md)
 - [Windows firewall milestone](WINDOWS_FIREWALL_MILESTONE.md)
 - [Windows first checkup](WINDOWS_FIRST_CHECKUP.md)
