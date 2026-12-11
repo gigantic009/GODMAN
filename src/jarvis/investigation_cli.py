@@ -1,0 +1,84 @@
+"""Bounded offline CLI for unified investigation of analyst-supplied JSON.
+
+Input schema: {"events": [...], "observations": [...]}. No collection,
+network access, scanning, evidence authentication, or remediation occurs.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from .evidence_triage import Evidence
+from .investigation_pipeline import run_offline_investigation
+
+MAX_INPUT_BYTES = 5 * 1024 * 1024
+MAX_RECORDS = 10_000
+EVENT_FIELDS = {"timestamp", "host", "category", "event_id", "details"}
+EVIDENCE_FIELDS = {
+    "finding_type", "asset", "observation", "evidence_ref", "severity",
+    "confidence", "exposure", "remediation", "verified",
+}
+
+
+def _error(code: str, message: str) -> int:
+    print(json.dumps({"error": code, "message": message}), file=sys.stderr)
+    return 2
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Offline investigation of caller-supplied events and evidence JSON."
+    )
+    parser.add_argument("input", help="Local JSON file with events and observations arrays.")
+    parser.add_argument("--window-seconds", type=int, default=900)
+    args = parser.parse_args()
+
+    if args.window_seconds <= 0 or args.window_seconds > 86_400:
+        return _error("invalid_window", "window-seconds must be between 1 and 86400.")
+
+    path = Path(args.input)
+    try:
+        if not path.is_file():
+            return _error("invalid_input_file", "Input must be a regular local file.")
+        with path.open("rb") as stream:
+            raw_bytes = stream.read(MAX_INPUT_BYTES + 1)
+        if len(raw_bytes) > MAX_INPUT_BYTES:
+            return _error("input_too_large", f"Input exceeds {MAX_INPUT_BYTES} bytes.")
+        payload = json.loads(raw_bytes.decode("utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError, RecursionError, ValueError) as exc:
+        return _error("input_read_error", str(exc))
+
+    if not isinstance(payload, dict) or set(payload) != {"events", "observations"}:
+        return _error("invalid_schema", "Input must contain exactly events and observations arrays.")
+    events, observations = payload["events"], payload["observations"]
+    if not isinstance(events, list) or not isinstance(observations, list):
+        return _error("invalid_schema", "events and observations must be arrays.")
+    if len(events) > MAX_RECORDS or len(observations) > MAX_RECORDS:
+        return _error("input_too_large", f"Each array is limited to {MAX_RECORDS} records.")
+
+    for index, event in enumerate(events):
+        if not isinstance(event, dict) or set(event) - EVENT_FIELDS:
+            return _error("invalid_schema", f"Event {index} must be an object with supported fields only.")
+    evidence_records = []
+    for index, item in enumerate(observations):
+        if not isinstance(item, dict) or set(item) - EVIDENCE_FIELDS:
+            return _error("invalid_schema", f"Observation {index} must be an object with supported fields only.")
+        try:
+            evidence_records.append(Evidence(**item))
+        except TypeError:
+            return _error("invalid_schema", f"Observation {index} has missing or invalid fields.")
+
+    try:
+        report = run_offline_investigation(
+            events, evidence_records, window_seconds=args.window_seconds
+        )
+    except (TypeError, ValueError) as exc:
+        return _error("investigation_error", str(exc))
+    print(json.dumps(report, indent=2, ensure_ascii=True))
+    return 0 if report["triage"]["rejected_count"] == 0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
