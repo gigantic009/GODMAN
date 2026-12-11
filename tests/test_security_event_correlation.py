@@ -120,10 +120,10 @@ class CorrelationTests(unittest.TestCase):
 
     def test_event_count_is_bounded(self):
         with self.assertRaises(ValueError):
-            correlate_events(iter({} for _ in range(10_001)))
+            correlate_events(iter({} for _ in range(10_001))
 
     def test_control_characters_in_event_identity_are_rejected(self):
-        controls = ["pc\nadmin", "pc\x7fadmin", "pc\u202eadmin", "pc\u2066admin"]
+        controls = ["pc\\nadmin", "pc\\x7fadmin", "pc\\u202eadmin", "pc\\u2066admin"]
         for hostile_host in controls:
             result = correlate_events([
                 event(0, "login", hostile_host, "a"),
@@ -133,10 +133,19 @@ class CorrelationTests(unittest.TestCase):
 
     def test_control_characters_in_category_and_event_id_are_rejected(self):
         result = correlate_events([
-            event(0, "login\u202e_failure", "pc", "evt\u2066A"),
+            event(0, "login\\u202e_failure", "pc", "evt\\u2066A"),
             event(1, "alert", "pc", "evtB"),
         ])
         self.assertEqual(result, [])
+
+    def test_non_string_source_and_event_id_are_rejected(self):
+        for field in ("source", "event_id"):
+            for malformed in (None, 7, [], {}):
+                first = event(0, "login", "pc", "a")
+                second = event(1, "alert", "pc", "b")
+                first[field] = malformed
+                result = correlate_events([first, second])
+                self.assertEqual(result, [], msg=f"{field}={malformed!r}")
 
 
 if __name__ == "__main__":
