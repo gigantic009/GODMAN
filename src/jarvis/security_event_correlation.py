@@ -13,8 +13,9 @@ MAX_EVENT_ID_LENGTH = 120
 
 
 def _has_identity_controls(value: str) -> bool:
-    return any(ord(char) < 32 or ord(char) == 127 or unicodedata.category(char) == "Cf"
-               for char in value)
+    # Unicode Cc includes C0, DEL and C1 controls; Cf includes formatting
+    # controls that can reorder or conceal analyst-visible identity text.
+    return any(unicodedata.category(char) in {"Cc", "Cf"} for char in value)
 
 
 def _parse_time(value: Any) -> datetime | None:
