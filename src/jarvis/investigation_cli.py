@@ -130,10 +130,18 @@ def main() -> int:
         for required in ("timestamp", "host", "category"):
             if not isinstance(event.get(required), str) or not event[required].strip():
                 return _error("invalid_schema", f"Event {index} requires non-empty {required}.")
+        timestamp = event["timestamp"].strip()
+        if len(timestamp) > 64:
+            return _error("invalid_schema", f"Event {index} timestamp exceeds 64 characters.")
         try:
-            datetime.fromisoformat(event["timestamp"].strip().replace("Z", "+00:00"))
+            normalized_timestamp = (
+                timestamp[:-1] + "+00:00" if timestamp.endswith("Z") else timestamp
+            )
+            parsed_timestamp = datetime.fromisoformat(normalized_timestamp)
+            if parsed_timestamp.tzinfo is None or parsed_timestamp.utcoffset() is None:
+                return _error("invalid_schema", f"Event {index} timestamp must include a timezone.")
         except ValueError:
-            return _error("invalid_schema", f"Event {index} timestamp must be ISO 8601.")
+            return _error("invalid_schema", f"Event {index} timestamp must be ISO 8601 with a timezone.")
         for field, limit in (("host", 160), ("category", 80), ("source", 80), ("event_id", 120)):
             if len(event.get(field, "")) > limit:
                 return _error("invalid_schema", f"Event {index} {field} exceeds {limit} characters.")
