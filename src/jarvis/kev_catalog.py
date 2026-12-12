@@ -162,6 +162,16 @@ def validate_kev_snapshot(raw: bytes) -> dict[str, Any]:
         for field in ("knownRansomwareCampaignUse", "forensicTriage", "notes"):
             if field in entry and not isinstance(entry[field], str):
                 raise CatalogValidationError(f"entry {index} {field} must be a string")
+        # The upstream schema documents these fields as strings; its descriptions
+        # constrain their values. Enforce those documented enums explicitly.
+        if "knownRansomwareCampaignUse" in entry and entry["knownRansomwareCampaignUse"] not in {"Known", "Unknown"}:
+            raise CatalogValidationError(
+                f"entry {index} knownRansomwareCampaignUse must be Known or Unknown"
+            )
+        if "forensicTriage" in entry and entry["forensicTriage"] not in {"Yes", "No"}:
+            raise CatalogValidationError(
+                f"entry {index} forensicTriage must be Yes or No"
+            )
         if "cwes" in entry:
             if not isinstance(entry["cwes"], list):
                 raise CatalogValidationError(f"entry {index} cwes must be an array")
