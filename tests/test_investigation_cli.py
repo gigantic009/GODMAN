@@ -91,7 +91,8 @@ class InvestigationCliTests(unittest.TestCase):
                     code = main()
             self.assertEqual(code, 2)
             self.assertEqual(stdout.getvalue(), "")
-            self.assertIn("duplicate JSON object key", stderr.getvalue())
+            self.assertIn("input_read_error", stderr.getvalue())
+            self.assertNotIn("duplicate JSON object key", stderr.getvalue())
 
     def test_duplicate_key_error_does_not_echo_untrusted_key(self):
         with tempfile.TemporaryDirectory() as directory:
