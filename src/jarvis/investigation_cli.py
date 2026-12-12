@@ -122,6 +122,10 @@ def main() -> int:
     for index, event in enumerate(events):
         if not isinstance(event, dict) or set(event) - EVENT_FIELDS:
             return _error("invalid_schema", f"Event {index} must be an object with supported fields only.")
+        # Reject wrong types at the trust boundary instead of silently dropping
+        # malformed fields during correlation.
+        if any(not isinstance(value, str) for value in event.values()):
+            return _error("invalid_schema", f"Event {index} fields must be strings.")
     evidence_records = []
     for index, item in enumerate(observations):
         if not isinstance(item, dict) or set(item) - EVIDENCE_FIELDS:
