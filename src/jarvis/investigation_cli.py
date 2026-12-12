@@ -93,8 +93,9 @@ def main() -> int:
         report = run_offline_investigation(
             events, evidence_records, window_seconds=args.window_seconds
         )
-    except (TypeError, ValueError) as exc:
-        return _error("investigation_error", str(exc))
+    except (TypeError, ValueError):
+        # Do not expose internal exception text, paths, or untrusted field values.
+        return _error("investigation_error", "Investigation input could not be processed safely.")
     print(json.dumps(report, indent=2, ensure_ascii=True))
     return 0 if report["triage"]["rejected_count"] == 0 else 1
 
