@@ -8,13 +8,14 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 MAX_SNAPSHOT_BYTES = 10 * 1024 * 1024
 MAX_ENTRIES = 50_000
 MAX_STRING_LENGTH = 65_536
-_CVE = re.compile(r"^CVE-[0-9]{4}-[0-9]{4,}$")
+_CVE = re.compile(r"^CVE-[0-9]{4}-[0-9]{4,19}$")
+_CWE = re.compile(r"^CWE-[0-9]+$")
 
 
 class CatalogValidationError(ValueError):
@@ -46,6 +47,21 @@ def _date_field(value: Any, field: str) -> date:
     return parsed
 
 
+def _date_time_field(value: Any, field: str) -> datetime:
+    if not isinstance(value, str):
+        raise CatalogValidationError(f"{field} must be an ISO date-time string")
+    normalized = value[:-1] + "+00:00" if value.endswith("Z") else value
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError as exc:
+        raise CatalogValidationError(f"{field} must be an ISO date-time string") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise CatalogValidationError(f"{field} must include a timezone offset")
+    if "T" not in value:
+        raise CatalogValidationError(f"{field} must include a time component")
+    return parsed
+
+
 def _bound_strings(value: Any) -> None:
     if isinstance(value, str):
         if len(value) > MAX_STRING_LENGTH:
@@ -57,8 +73,6 @@ def _bound_strings(value: Any) -> None:
     elif isinstance(value, list):
         for item in value:
             _bound_strings(item)
-
-
 
 
 def _check_json_depth(text: str, maximum: int = 64) -> None:
@@ -82,6 +96,7 @@ def _check_json_depth(text: str, maximum: int = 64) -> None:
                 raise CatalogValidationError("JSON nesting limit exceeded")
         elif char in "]}":
             depth -= 1
+
 
 def validate_kev_snapshot(raw: bytes) -> dict[str, Any]:
     """Validate raw snapshot bytes and return catalog metadata plus SHA-256.
@@ -108,14 +123,12 @@ def validate_kev_snapshot(raw: bytes) -> dict[str, Any]:
     _bound_strings(catalog)
     if not isinstance(catalog, dict):
         raise CatalogValidationError("catalog root must be an object")
-    required = {"title", "catalogVersion", "dateReleased", "count", "vulnerabilities"}
+    required = {"catalogVersion", "dateReleased", "count", "vulnerabilities"}
     if not required.issubset(catalog):
         raise CatalogValidationError("catalog is missing required top-level fields")
-    if not isinstance(catalog["title"], str) or not catalog["title"].strip():
-        raise CatalogValidationError("catalog title must be non-empty")
     if not isinstance(catalog["catalogVersion"], str) or not catalog["catalogVersion"].strip():
         raise CatalogValidationError("catalogVersion must be non-empty")
-    _date_field(catalog["dateReleased"], "dateReleased")
+    _date_time_field(catalog["dateReleased"], "dateReleased")
     entries = catalog["vulnerabilities"]
     if not isinstance(catalog["count"], int) or isinstance(catalog["count"], bool):
         raise CatalogValidationError("count must be an integer")
@@ -128,7 +141,6 @@ def validate_kev_snapshot(raw: bytes) -> dict[str, Any]:
     required_entry = {
         "cveID", "vendorProject", "product", "vulnerabilityName",
         "dateAdded", "shortDescription", "requiredAction", "dueDate",
-        "knownRansomwareCampaignUse",
     }
     for index, entry in enumerate(entries):
         if not isinstance(entry, dict) or not required_entry.issubset(entry):
@@ -141,14 +153,19 @@ def validate_kev_snapshot(raw: bytes) -> dict[str, Any]:
         seen.add(cve)
         for field in ("vendorProject", "product", "vulnerabilityName",
                       "shortDescription", "requiredAction"):
-            if not isinstance(entry[field], str) or not entry[field].strip():
-                raise CatalogValidationError(f"entry {index} {field} must be non-empty")
+            if not isinstance(entry[field], str):
+                raise CatalogValidationError(f"entry {index} {field} must be a string")
         _date_field(entry["dateAdded"], f"entry {index} dateAdded")
         _date_field(entry["dueDate"], f"entry {index} dueDate")
-        if not isinstance(entry["knownRansomwareCampaignUse"], str):
-            raise CatalogValidationError(
-                f"entry {index} knownRansomwareCampaignUse must be a string"
-            )
+        for field in ("knownRansomwareCampaignUse", "forensicTriage", "notes"):
+            if field in entry and not isinstance(entry[field], str):
+                raise CatalogValidationError(f"entry {index} {field} must be a string")
+        if "cwes" in entry:
+            if not isinstance(entry["cwes"], list):
+                raise CatalogValidationError(f"entry {index} cwes must be an array")
+            for cwe in entry["cwes"]:
+                if not isinstance(cwe, str) or not _CWE.fullmatch(cwe):
+                    raise CatalogValidationError(f"entry {index} contains an invalid CWE identifier")
 
     return {
         "catalog": catalog,
