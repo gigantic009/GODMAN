@@ -165,5 +165,12 @@ class KevCatalogTests(unittest.TestCase):
             validate_kev_snapshot(self.encoded(catalog))
 
 
+    def test_boolean_catalog_count_rejected(self):
+        catalog = fixture_catalog()
+        catalog["count"] = True
+        with self.assertRaisesRegex(CatalogValidationError, "count must be an integer"):
+            validate_kev_snapshot(self.encoded(catalog))
+
+
 if __name__ == "__main__":
     unittest.main()
