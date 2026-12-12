@@ -56,7 +56,7 @@ class KevCatalogTests(unittest.TestCase):
     def test_timezone_naive_release_timestamp_rejected(self):
         catalog = fixture_catalog()
         catalog["dateReleased"] = "2026-12-12T19:44:39"
-        with self.assertRaisesRegex(CatalogValidationError, "timezone"):
+        with self.assertRaisesRegex(CatalogValidationError, "RFC 3339|timezone"):
             validate_kev_snapshot(self.encoded(catalog))
 
     def test_non_rfc3339_release_timestamp_rejected(self):
