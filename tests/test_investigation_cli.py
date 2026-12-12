@@ -161,6 +161,27 @@ class InvestigationCliTests(unittest.TestCase):
         self.assertNotIn("C:/private/secret", error)
         self.assertNotIn("hostile input", error)
 
+    def test_event_missing_timestamp_is_rejected_instead_of_silently_skipped(self):
+        code, output, error = self.invoke({
+            "events": [{"host": "workstation", "category": "login"}],
+            "observations": [],
+        })
+        self.assertEqual(code, 2)
+        self.assertEqual(output, "")
+        self.assertIn("invalid_schema", error)
+        self.assertIn("timestamp", error)
+
+    def test_event_invalid_timestamp_is_rejected_instead_of_silently_skipped(self):
+        code, output, error = self.invoke({
+            "events": [{"timestamp": "yesterday-ish", "host": "workstation",
+                        "category": "login"}],
+            "observations": [],
+        })
+        self.assertEqual(code, 2)
+        self.assertEqual(output, "")
+        self.assertIn("invalid_schema", error)
+        self.assertIn("ISO 8601", error)
+
 
 if __name__ == "__main__":
     unittest.main()
