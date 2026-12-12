@@ -70,7 +70,7 @@ def _check_json_depth(text: str, maximum: int = 64) -> None:
         if in_string:
             if escaped:
                 escaped = False
-            elif char == "\\\\":
+            elif char == "\\":
                 escaped = True
             elif char == '"':
                 in_string = False
