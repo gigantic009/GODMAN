@@ -113,6 +113,19 @@ class InvestigationCliTests(unittest.TestCase):
             self.assertEqual(stdout.getvalue(), "")
             self.assertIn("input_read_error", stderr.getvalue())
 
+    def test_investigation_exception_details_are_not_disclosed(self):
+        payload = {"events": [], "observations": []}
+        with patch(
+            "jarvis.investigation_cli.run_offline_investigation",
+            side_effect=ValueError("internal path C:/private/secret and hostile input"),
+        ):
+            code, output, error = self.invoke(payload)
+        self.assertEqual(code, 2)
+        self.assertEqual(output, "")
+        self.assertIn("investigation_error", error)
+        self.assertNotIn("C:/private/secret", error)
+        self.assertNotIn("hostile input", error)
+
 
 if __name__ == "__main__":
     unittest.main()
