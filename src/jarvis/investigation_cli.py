@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from .evidence_triage import Evidence
@@ -33,7 +34,7 @@ def _check_json_depth(raw: str) -> None:
         if in_string:
             if escaped:
                 escaped = False
-            elif char == "\\":
+            elif char == "\\\\":
                 escaped = True
             elif char == '"':
                 in_string = False
@@ -122,10 +123,21 @@ def main() -> int:
     for index, event in enumerate(events):
         if not isinstance(event, dict) or set(event) - EVENT_FIELDS:
             return _error("invalid_schema", f"Event {index} must be an object with supported fields only.")
-        # Reject wrong types at the trust boundary instead of silently dropping
-        # malformed fields during correlation.
         if any(not isinstance(value, str) for value in event.values()):
             return _error("invalid_schema", f"Event {index} fields must be strings.")
+        # Correlation skips records with missing identity/time fields or invalid
+        # timestamps. Reject them here so the analyst sees deterministic errors.
+        for required in ("timestamp", "host", "category"):
+            if not isinstance(event.get(required), str) or not event[required].strip():
+                return _error("invalid_schema", f"Event {index} requires non-empty {required}.")
+        try:
+            datetime.fromisoformat(event["timestamp"].strip().replace("Z", "+00:00"))
+        except ValueError:
+            return _error("invalid_schema", f"Event {index} timestamp must be ISO 8601.")
+        for field, limit in (("host", 160), ("category", 80), ("source", 80), ("event_id", 120)):
+            if len(event.get(field, "")) > limit:
+                return _error("invalid_schema", f"Event {index} {field} exceeds {limit} characters.")
+
     evidence_records = []
     for index, item in enumerate(observations):
         if not isinstance(item, dict) or set(item) - EVIDENCE_FIELDS:
