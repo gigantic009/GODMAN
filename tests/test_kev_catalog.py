@@ -53,6 +53,13 @@ class KevCatalogTests(unittest.TestCase):
         del catalog["vulnerabilities"][0]["cwes"]
         self.assertEqual(validate_kev_snapshot(self.encoded(catalog))["entry_count"], 1)
 
+    def test_real_catalog_fractional_seconds_precision_is_accepted(self):
+        # CISA snapshots may use four fractional-second digits (not only .sss).
+        catalog = fixture_catalog()
+        catalog["dateReleased"] = "2026-10-04T18:52:56.0635Z"
+        result = validate_kev_snapshot(self.encoded(catalog))
+        self.assertEqual(result["date_released"], "2026-10-04T18:52:56.0635Z")
+
     def test_timezone_naive_release_timestamp_rejected(self):
         catalog = fixture_catalog()
         catalog["dateReleased"] = "2026-12-12T19:44:39"
