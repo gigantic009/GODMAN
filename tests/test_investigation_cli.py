@@ -72,5 +72,18 @@ class InvestigationCliTests(unittest.TestCase):
         self.assertIn("invalid_window", error)
 
 
+    def test_duplicate_json_keys_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "duplicate.json"
+            path.write_text('{"events": [], "events": [], "observations": []}', encoding="utf-8")
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                with patch("sys.argv", ["godman-investigate", str(path)]):
+                    code = main()
+            self.assertEqual(code, 2)
+            self.assertEqual(stdout.getvalue(), "")
+            self.assertIn("duplicate JSON object key", stderr.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
