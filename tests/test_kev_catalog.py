@@ -119,7 +119,7 @@ class KevCatalogTests(unittest.TestCase):
             validate_kev_snapshot(raw)
 
     def test_escaped_surrogate_rejected(self):
-        raw = self.encoded().replace(b"Example Vendor", b"\\\\ud800")
+        raw = self.encoded().replace(b"Example Vendor", b"\\ud800")
         with self.assertRaisesRegex(CatalogValidationError, "Unicode surrogate"):
             validate_kev_snapshot(raw)
 
