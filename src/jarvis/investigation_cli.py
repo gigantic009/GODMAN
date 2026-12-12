@@ -22,6 +22,16 @@ EVIDENCE_FIELDS = {
 }
 
 
+def _reject_duplicate_keys(pairs):
+    """Reject ambiguous JSON objects instead of silently keeping the last value."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON object key: {key}")
+        result[key] = value
+    return result
+
+
 def _error(code: str, message: str) -> int:
     print(json.dumps({"error": code, "message": message}), file=sys.stderr)
     return 2
@@ -46,7 +56,9 @@ def main() -> int:
             raw_bytes = stream.read(MAX_INPUT_BYTES + 1)
         if len(raw_bytes) > MAX_INPUT_BYTES:
             return _error("input_too_large", f"Input exceeds {MAX_INPUT_BYTES} bytes.")
-        payload = json.loads(raw_bytes.decode("utf-8"))
+        payload = json.loads(
+            raw_bytes.decode("utf-8"), object_pairs_hook=_reject_duplicate_keys
+        )
     except (OSError, UnicodeError, json.JSONDecodeError, RecursionError, ValueError) as exc:
         return _error("input_read_error", str(exc))
 
