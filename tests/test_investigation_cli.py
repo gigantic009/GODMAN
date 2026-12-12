@@ -84,6 +84,35 @@ class InvestigationCliTests(unittest.TestCase):
             self.assertEqual(stdout.getvalue(), "")
             self.assertIn("duplicate JSON object key", stderr.getvalue())
 
+    def test_duplicate_key_error_does_not_echo_untrusted_key(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "duplicate.json"
+            hostile_key = "x" * 100_000
+            path.write_text(
+                json.dumps({hostile_key: 1})[:-1] + f',"{hostile_key}":2}}',
+                encoding="utf-8",
+            )
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                with patch("sys.argv", ["godman-investigate", str(path)]):
+                    code = main()
+            self.assertEqual(code, 2)
+            self.assertEqual(stdout.getvalue(), "")
+            self.assertNotIn(hostile_key, stderr.getvalue())
+            self.assertLess(len(stderr.getvalue()), 500)
+
+    def test_nonstandard_json_numbers_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "constant.json"
+            path.write_text('{"events": [], "observations": [], "extra": NaN}', encoding="utf-8")
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                with patch("sys.argv", ["godman-investigate", str(path)]):
+                    code = main()
+            self.assertEqual(code, 2)
+            self.assertEqual(stdout.getvalue(), "")
+            self.assertIn("input_read_error", stderr.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
