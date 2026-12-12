@@ -131,6 +131,16 @@ class KevCatalogTests(unittest.TestCase):
         with self.assertRaisesRegex(CatalogValidationError, "byte limit"):
             validate_kev_snapshot(b"x" * (MAX_SNAPSHOT_BYTES + 1))
 
+    def test_oversized_integer_token_rejected(self):
+        raw = self.encoded().replace(b'"count": 1', b'"count": ' + b'9' * 100)
+        with self.assertRaisesRegex(CatalogValidationError, "integer exceeds"):
+            validate_kev_snapshot(raw)
+
+    def test_non_finite_float_overflow_rejected(self):
+        raw = self.encoded().replace(b'"count": 1', b'"count": 1e999')
+        with self.assertRaisesRegex(CatalogValidationError, "finite"):
+            validate_kev_snapshot(raw)
+
     def test_invalid_ransomware_campaign_enum_rejected(self):
         catalog = fixture_catalog()
         catalog["vulnerabilities"][0]["knownRansomwareCampaignUse"] = "Maybe"
