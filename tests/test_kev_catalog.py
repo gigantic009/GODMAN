@@ -13,10 +13,10 @@ from jarvis.kev_catalog import (
 
 
 def fixture_catalog():
+    # Mirrors the required fields in CISA's published KEV JSON Schema.
     return {
-        "title": "CISA Known Exploited Vulnerabilities Catalog",
         "catalogVersion": "2026.12.12",
-        "dateReleased": "2026-12-12",
+        "dateReleased": "2026-12-12T19:44:39.000Z",
         "count": 1,
         "vulnerabilities": [{
             "cveID": "CVE-2026-12345",
@@ -28,22 +28,42 @@ def fixture_catalog():
             "requiredAction": "Apply vendor guidance.",
             "dueDate": "2027-01-01",
             "knownRansomwareCampaignUse": "Unknown",
+            "forensicTriage": "No",
             "notes": "",
+            "cwes": ["CWE-79"],
         }],
     }
 
 
 class KevCatalogTests(unittest.TestCase):
     def encoded(self, catalog=None):
-        return json.dumps(catalog or fixture_catalog()).encode("utf-8")
+        return json.dumps(catalog if catalog is not None else fixture_catalog()).encode("utf-8")
 
-    def test_valid_fixture_returns_digest_and_metadata(self):
+    def test_valid_schema_shaped_fixture_returns_digest_and_metadata(self):
         raw = self.encoded()
         result = validate_kev_snapshot(raw)
         self.assertEqual(result["entry_count"], 1)
         self.assertEqual(result["catalog_version"], "2026.12.12")
         self.assertEqual(result["sha256"], __import__("hashlib").sha256(raw).hexdigest())
         self.assertIn("does not authenticate", result["trust_note"])
+
+    def test_optional_title_and_optional_entry_fields_are_accepted(self):
+        catalog = fixture_catalog()
+        del catalog["vulnerabilities"][0]["knownRansomwareCampaignUse"]
+        del catalog["vulnerabilities"][0]["cwes"]
+        self.assertEqual(validate_kev_snapshot(self.encoded(catalog))["entry_count"], 1)
+
+    def test_timezone_naive_release_timestamp_rejected(self):
+        catalog = fixture_catalog()
+        catalog["dateReleased"] = "2026-12-12T19:44:39"
+        with self.assertRaisesRegex(CatalogValidationError, "timezone"):
+            validate_kev_snapshot(self.encoded(catalog))
+
+    def test_date_only_release_timestamp_rejected(self):
+        catalog = fixture_catalog()
+        catalog["dateReleased"] = "2026-12-12"
+        with self.assertRaisesRegex(CatalogValidationError, "date-time"):
+            validate_kev_snapshot(self.encoded(catalog))
 
     def test_count_mismatch_rejected(self):
         catalog = fixture_catalog()
@@ -68,6 +88,18 @@ class KevCatalogTests(unittest.TestCase):
         catalog = fixture_catalog()
         catalog["vulnerabilities"][0]["cveID"] = "CVE-2026-abc"
         with self.assertRaisesRegex(CatalogValidationError, "CVE"):
+            validate_kev_snapshot(self.encoded(catalog))
+
+    def test_cve_identifier_over_schema_length_rejected(self):
+        catalog = fixture_catalog()
+        catalog["vulnerabilities"][0]["cveID"] = "CVE-2026-" + "1" * 20
+        with self.assertRaisesRegex(CatalogValidationError, "CVE"):
+            validate_kev_snapshot(self.encoded(catalog))
+
+    def test_invalid_cwe_rejected(self):
+        catalog = fixture_catalog()
+        catalog["vulnerabilities"][0]["cwes"] = ["CWE-abc"]
+        with self.assertRaisesRegex(CatalogValidationError, "CWE"):
             validate_kev_snapshot(self.encoded(catalog))
 
     def test_duplicate_json_key_rejected(self):
