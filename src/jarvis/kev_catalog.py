@@ -16,6 +16,10 @@ MAX_ENTRIES = 50_000
 MAX_STRING_LENGTH = 65_536
 _CVE = re.compile(r"^CVE-[0-9]{4}-[0-9]{4,19}$")
 _CWE = re.compile(r"^CWE-[0-9]+$")
+_RFC3339 = re.compile(
+    r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+    r"(?:\.[0-9]+)?(?:Z|[+-][0-9]{2}:[0-9]{2})$"
+)
 
 
 class CatalogValidationError(ValueError):
@@ -48,17 +52,15 @@ def _date_field(value: Any, field: str) -> date:
 
 
 def _date_time_field(value: Any, field: str) -> datetime:
-    if not isinstance(value, str):
-        raise CatalogValidationError(f"{field} must be an ISO date-time string")
+    if not isinstance(value, str) or not _RFC3339.fullmatch(value):
+        raise CatalogValidationError(f"{field} must use RFC 3339 date-time format")
     normalized = value[:-1] + "+00:00" if value.endswith("Z") else value
     try:
         parsed = datetime.fromisoformat(normalized)
     except ValueError as exc:
-        raise CatalogValidationError(f"{field} must be an ISO date-time string") from exc
+        raise CatalogValidationError(f"{field} must use RFC 3339 date-time format") from exc
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise CatalogValidationError(f"{field} must include a timezone offset")
-    if "T" not in value:
-        raise CatalogValidationError(f"{field} must include a time component")
     return parsed
 
 
