@@ -89,7 +89,7 @@ class InvestigationCliTests(unittest.TestCase):
             path = Path(directory) / "duplicate.json"
             hostile_key = "x" * 100_000
             path.write_text(
-                json.dumps({hostile_key: 1})[:-1] + f',"{hostile_key}":2}',
+                '{"' + hostile_key + '":1,"' + hostile_key + '":2}',
                 encoding="utf-8",
             )
             stdout, stderr = io.StringIO(), io.StringIO()
