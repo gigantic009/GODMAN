@@ -75,8 +75,8 @@ def _date_time_field(value: Any, field: str) -> datetime:
     # greater fractional precision, so truncate only for parsing while keeping
     # the original catalog timestamp unchanged in returned metadata.
     normalized = re.sub(
-        r"(\\.[0-9]{6})[0-9]+(?=(?:\\+00:00|[+-][0-9]{2}:[0-9]{2})$)",
-        r"\\1",
+        r"(\.[0-9]{6})[0-9]+(?=(?:\+00:00|[+-][0-9]{2}:[0-9]{2})$)",
+        r"\1",
         normalized,
     )
     try:
