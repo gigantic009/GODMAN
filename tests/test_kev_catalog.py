@@ -1,0 +1,98 @@
+import json
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from jarvis.kev_catalog import (
+    CatalogValidationError,
+    MAX_SNAPSHOT_BYTES,
+    validate_kev_snapshot,
+)
+
+
+def fixture_catalog():
+    return {
+        "title": "CISA Known Exploited Vulnerabilities Catalog",
+        "catalogVersion": "2026.12.12",
+        "dateReleased": "2026-12-12",
+        "count": 1,
+        "vulnerabilities": [{
+            "cveID": "CVE-2026-12345",
+            "vendorProject": "Example Vendor",
+            "product": "Example Product",
+            "vulnerabilityName": "Example vulnerability",
+            "dateAdded": "2026-12-01",
+            "shortDescription": "A test-only catalog entry.",
+            "requiredAction": "Apply vendor guidance.",
+            "dueDate": "2027-01-01",
+            "knownRansomwareCampaignUse": "Unknown",
+            "notes": "",
+        }],
+    }
+
+
+class KevCatalogTests(unittest.TestCase):
+    def encoded(self, catalog=None):
+        return json.dumps(catalog or fixture_catalog()).encode("utf-8")
+
+    def test_valid_fixture_returns_digest_and_metadata(self):
+        raw = self.encoded()
+        result = validate_kev_snapshot(raw)
+        self.assertEqual(result["entry_count"], 1)
+        self.assertEqual(result["catalog_version"], "2026.12.12")
+        self.assertEqual(result["sha256"], __import__("hashlib").sha256(raw).hexdigest())
+        self.assertIn("does not authenticate", result["trust_note"])
+
+    def test_count_mismatch_rejected(self):
+        catalog = fixture_catalog()
+        catalog["count"] = 2
+        with self.assertRaisesRegex(CatalogValidationError, "count"):
+            validate_kev_snapshot(self.encoded(catalog))
+
+    def test_duplicate_cve_rejected(self):
+        catalog = fixture_catalog()
+        catalog["vulnerabilities"].append(dict(catalog["vulnerabilities"][0]))
+        catalog["count"] = 2
+        with self.assertRaisesRegex(CatalogValidationError, "duplicate CVE"):
+            validate_kev_snapshot(self.encoded(catalog))
+
+    def test_invalid_date_rejected(self):
+        catalog = fixture_catalog()
+        catalog["vulnerabilities"][0]["dateAdded"] = "12/01/2026"
+        with self.assertRaisesRegex(CatalogValidationError, "ISO date"):
+            validate_kev_snapshot(self.encoded(catalog))
+
+    def test_invalid_cve_format_rejected(self):
+        catalog = fixture_catalog()
+        catalog["vulnerabilities"][0]["cveID"] = "CVE-2026-abc"
+        with self.assertRaisesRegex(CatalogValidationError, "CVE"):
+            validate_kev_snapshot(self.encoded(catalog))
+
+    def test_duplicate_json_key_rejected(self):
+        raw = b'{"title":"a","title":"b"}'
+        with self.assertRaisesRegex(CatalogValidationError, "duplicate"):
+            validate_kev_snapshot(raw)
+
+    def test_invalid_utf8_rejected(self):
+        with self.assertRaisesRegex(CatalogValidationError, "UTF-8"):
+            validate_kev_snapshot(b'{"title":"\\xff"}' + b"\\xff")
+
+    def test_non_object_root_rejected(self):
+        with self.assertRaisesRegex(CatalogValidationError, "root"):
+            validate_kev_snapshot(b"[]")
+
+    def test_oversized_snapshot_rejected(self):
+        with self.assertRaisesRegex(CatalogValidationError, "byte limit"):
+            validate_kev_snapshot(b"x" * (MAX_SNAPSHOT_BYTES + 1))
+
+    def test_missing_required_entry_field_rejected(self):
+        catalog = fixture_catalog()
+        del catalog["vulnerabilities"][0]["requiredAction"]
+        with self.assertRaisesRegex(CatalogValidationError, "missing required"):
+            validate_kev_snapshot(self.encoded(catalog))
+
+
+if __name__ == "__main__":
+    unittest.main()
