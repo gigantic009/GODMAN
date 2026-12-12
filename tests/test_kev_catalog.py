@@ -131,6 +131,18 @@ class KevCatalogTests(unittest.TestCase):
         with self.assertRaisesRegex(CatalogValidationError, "byte limit"):
             validate_kev_snapshot(b"x" * (MAX_SNAPSHOT_BYTES + 1))
 
+    def test_invalid_ransomware_campaign_enum_rejected(self):
+        catalog = fixture_catalog()
+        catalog["vulnerabilities"][0]["knownRansomwareCampaignUse"] = "Maybe"
+        with self.assertRaisesRegex(CatalogValidationError, "Known or Unknown"):
+            validate_kev_snapshot(self.encoded(catalog))
+
+    def test_invalid_forensic_triage_enum_rejected(self):
+        catalog = fixture_catalog()
+        catalog["vulnerabilities"][0]["forensicTriage"] = "Required"
+        with self.assertRaisesRegex(CatalogValidationError, "Yes or No"):
+            validate_kev_snapshot(self.encoded(catalog))
+
     def test_missing_required_entry_field_rejected(self):
         catalog = fixture_catalog()
         del catalog["vulnerabilities"][0]["requiredAction"]
