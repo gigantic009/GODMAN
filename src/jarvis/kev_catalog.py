@@ -59,6 +59,30 @@ def _bound_strings(value: Any) -> None:
             _bound_strings(item)
 
 
+
+
+def _check_json_depth(text: str, maximum: int = 64) -> None:
+    """Reject excessive nesting before recursive JSON decoding."""
+    depth = 0
+    in_string = False
+    escaped = False
+    for char in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char in "[{":
+            depth += 1
+            if depth > maximum:
+                raise CatalogValidationError("JSON nesting limit exceeded")
+        elif char in "]}":
+            depth -= 1
+
 def validate_kev_snapshot(raw: bytes) -> dict[str, Any]:
     """Validate raw snapshot bytes and return catalog metadata plus SHA-256.
 
@@ -72,12 +96,13 @@ def validate_kev_snapshot(raw: bytes) -> dict[str, Any]:
         raise CatalogValidationError("snapshot is empty or exceeds the byte limit")
     try:
         text = raw.decode("utf-8", errors="strict")
+        _check_json_depth(text)
         catalog = json.loads(
             text,
             object_pairs_hook=_unique_object,
             parse_constant=_reject_constant,
         )
-    except (UnicodeError, json.JSONDecodeError) as exc:
+    except (UnicodeError, json.JSONDecodeError, RecursionError) as exc:
         raise CatalogValidationError("snapshot is not valid UTF-8 JSON") from exc
 
     _bound_strings(catalog)
