@@ -15,11 +15,50 @@ from .investigation_pipeline import run_offline_investigation
 
 MAX_INPUT_BYTES = 5 * 1024 * 1024
 MAX_RECORDS = 10_000
+MAX_JSON_DEPTH = 64
+MAX_STRING_CHARS = 65_536
 EVENT_FIELDS = {"timestamp", "host", "category", "source", "event_id"}
 EVIDENCE_FIELDS = {
     "finding_type", "asset", "observation", "evidence_ref", "severity",
     "confidence", "exposure", "remediation", "verified",
 }
+
+
+def _check_json_depth(raw: str) -> None:
+    """Bound nesting before the stdlib decoder builds recursive objects."""
+    depth = 0
+    in_string = False
+    escaped = False
+    for char in raw:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char in "[{":
+            depth += 1
+            if depth > MAX_JSON_DEPTH:
+                raise ValueError("JSON nesting limit exceeded")
+        elif char in "]}":
+            depth -= 1
+
+
+def _validate_string_sizes(value) -> None:
+    """Reject oversized keys/strings throughout parsed JSON, including nested values."""
+    if isinstance(value, str):
+        if len(value) > MAX_STRING_CHARS:
+            raise ValueError("JSON string limit exceeded")
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            _validate_string_sizes(key)
+            _validate_string_sizes(item)
+    elif isinstance(value, list):
+        for item in value:
+            _validate_string_sizes(item)
 
 
 def _reject_duplicate_keys(pairs):
@@ -61,12 +100,15 @@ def main() -> int:
             raw_bytes = stream.read(MAX_INPUT_BYTES + 1)
         if len(raw_bytes) > MAX_INPUT_BYTES:
             return _error("input_too_large", f"Input exceeds {MAX_INPUT_BYTES} bytes.")
+        decoded = raw_bytes.decode("utf-8")
+        _check_json_depth(decoded)
         payload = json.loads(
-            raw_bytes.decode("utf-8"),
+            decoded,
             object_pairs_hook=_reject_duplicate_keys,
             parse_constant=_reject_nonstandard_constant
         )
-    except (OSError, UnicodeError, json.JSONDecodeError, RecursionError, ValueError) as exc:
+        _validate_string_sizes(payload)
+    except (OSError, UnicodeError, json.JSONDecodeError, RecursionError, ValueError):
         return _error("input_read_error", "Input is unreadable or contains invalid/ambiguous JSON.")
 
     if not isinstance(payload, dict) or set(payload) != {"events", "observations"}:
