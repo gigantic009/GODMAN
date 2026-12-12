@@ -187,6 +187,18 @@ class KevCatalogTests(unittest.TestCase):
         with self.assertRaisesRegex(CatalogValidationError, "count must be an integer"):
             validate_kev_snapshot(self.encoded(catalog))
 
+    def test_invalid_timezone_offset_rejected(self):
+        catalog = fixture_catalog()
+        catalog["dateReleased"] = "2026-10-04T18:52:56.123456789+25:00"
+        with self.assertRaisesRegex(CatalogValidationError, "RFC 3339"):
+            validate_kev_snapshot(self.encoded(catalog))
+
+    def test_six_fractional_digits_are_preserved(self):
+        catalog = fixture_catalog()
+        catalog["dateReleased"] = "2026-10-04T18:52:56.123456+00:00"
+        result = validate_kev_snapshot(self.encoded(catalog))
+        self.assertEqual(result["date_released"], catalog["dateReleased"])
+
 
 if __name__ == "__main__":
     unittest.main()
