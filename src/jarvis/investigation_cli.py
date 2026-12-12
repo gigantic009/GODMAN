@@ -27,9 +27,14 @@ def _reject_duplicate_keys(pairs):
     result = {}
     for key, value in pairs:
         if key in result:
-            raise ValueError(f"duplicate JSON object key: {key}")
+            raise ValueError("duplicate JSON object key")
         result[key] = value
     return result
+
+
+def _reject_nonstandard_constant(value: str):
+    """Reject NaN and Infinity, which are not valid JSON numbers."""
+    raise ValueError("non-standard JSON numeric constant")
 
 
 def _error(code: str, message: str) -> int:
@@ -57,10 +62,12 @@ def main() -> int:
         if len(raw_bytes) > MAX_INPUT_BYTES:
             return _error("input_too_large", f"Input exceeds {MAX_INPUT_BYTES} bytes.")
         payload = json.loads(
-            raw_bytes.decode("utf-8"), object_pairs_hook=_reject_duplicate_keys
+            raw_bytes.decode("utf-8"),
+            object_pairs_hook=_reject_duplicate_keys,
+            parse_constant=_reject_nonstandard_constant
         )
     except (OSError, UnicodeError, json.JSONDecodeError, RecursionError, ValueError) as exc:
-        return _error("input_read_error", str(exc))
+        return _error("input_read_error", "Input is unreadable or contains invalid/ambiguous JSON.")
 
     if not isinstance(payload, dict) or set(payload) != {"events", "observations"}:
         return _error("invalid_schema", "Input must contain exactly events and observations arrays.")
