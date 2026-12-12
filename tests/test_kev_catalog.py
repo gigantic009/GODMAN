@@ -199,6 +199,13 @@ class KevCatalogTests(unittest.TestCase):
         result = validate_kev_snapshot(self.encoded(catalog))
         self.assertEqual(result["date_released"], catalog["dateReleased"])
 
+    def test_long_rfc3339_fraction_is_preserved_without_datetime_overflow(self):
+        catalog = fixture_catalog()
+        timestamp = "2026-10-04T18:52:56." + "1" * 200 + "+00:00"
+        catalog["dateReleased"] = timestamp
+        result = validate_kev_snapshot(self.encoded(catalog))
+        self.assertEqual(result["date_released"], timestamp)
+
 
 if __name__ == "__main__":
     unittest.main()
