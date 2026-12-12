@@ -171,6 +171,28 @@ class InvestigationCliTests(unittest.TestCase):
         self.assertIn("invalid_schema", error)
         self.assertIn("timestamp", error)
 
+    def test_event_timezone_naive_timestamp_is_rejected(self):
+        code, output, error = self.invoke({
+            "events": [{"timestamp": "2026-12-12T10:30:00", "host": "workstation",
+                        "category": "login"}],
+            "observations": [],
+        })
+        self.assertEqual(code, 2)
+        self.assertEqual(output, "")
+        self.assertIn("invalid_schema", error)
+        self.assertIn("timezone", error)
+
+    def test_event_oversized_timestamp_is_rejected(self):
+        code, output, error = self.invoke({
+            "events": [{"timestamp": "2" * 65, "host": "workstation",
+                        "category": "login"}],
+            "observations": [],
+        })
+        self.assertEqual(code, 2)
+        self.assertEqual(output, "")
+        self.assertIn("invalid_schema", error)
+        self.assertIn("timestamp", error)
+
     def test_event_invalid_timestamp_is_rejected_instead_of_silently_skipped(self):
         code, output, error = self.invoke({
             "events": [{"timestamp": "yesterday-ish", "host": "workstation",
