@@ -60,6 +60,15 @@ class KevCatalogTests(unittest.TestCase):
         result = validate_kev_snapshot(self.encoded(catalog))
         self.assertEqual(result["date_released"], "2026-10-04T18:52:56.0635Z")
 
+    def test_nanosecond_timestamp_is_valid_and_original_is_preserved(self):
+        catalog = fixture_catalog()
+        catalog["dateReleased"] = "2026-10-04T18:52:56.123456789+05:30"
+        result = validate_kev_snapshot(self.encoded(catalog))
+        self.assertEqual(
+            result["date_released"],
+            "2026-10-04T18:52:56.123456789+05:30",
+        )
+
     def test_timezone_naive_release_timestamp_rejected(self):
         catalog = fixture_catalog()
         catalog["dateReleased"] = "2026-12-12T19:44:39"
