@@ -71,6 +71,14 @@ def _date_time_field(value: Any, field: str) -> datetime:
     if not isinstance(value, str) or not _RFC3339.fullmatch(value):
         raise CatalogValidationError(f"{field} must use RFC 3339 date-time format")
     normalized = value[:-1] + "+00:00" if value.endswith("Z") else value
+    # Python datetime stores microseconds (six digits). RFC 3339 permits
+    # greater fractional precision, so truncate only for parsing while keeping
+    # the original catalog timestamp unchanged in returned metadata.
+    normalized = re.sub(
+        r"(\\.[0-9]{6})[0-9]+(?=(?:\\+00:00|[+-][0-9]{2}:[0-9]{2})$)",
+        r"\\1",
+        normalized,
+    )
     try:
         parsed = datetime.fromisoformat(normalized)
     except ValueError as exc:
