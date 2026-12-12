@@ -84,6 +84,11 @@ def _bound_strings(value: Any) -> None:
     if isinstance(value, str):
         if len(value) > MAX_STRING_LENGTH:
             raise CatalogValidationError("catalog contains an oversized string")
+        # JSON permits escaped UTF-16 surrogate code points in some parsers,
+        # but these are not valid Unicode scalar values and can break later
+        # logging, encoding, or downstream serialization.
+        if any(0xD800 <= ord(char) <= 0xDFFF for char in value):
+            raise CatalogValidationError("catalog contains an invalid Unicode surrogate")
     elif isinstance(value, dict):
         for key, item in value.items():
             _bound_strings(key)
