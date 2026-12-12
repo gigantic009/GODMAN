@@ -66,6 +66,9 @@ Current local security tools:
 
 These tools are analyst aids, not a certified scanner or proof of compromise. Firewall enforcement and rule changes are not yet implemented. The event collector and URL triage are limited point-in-time analyst aids, not continuous EDR or a definitive malicious-URL verdict. GODMAN currently inventories Windows Firewall and proposes a baseline only; no settings are changed. Whole-device continuous monitoring, network IPS/firewall changes, remote access, credential breach monitoring, automatic containment, and self-updates are not yet implemented. The Defender custom scan is limited to an explicitly selected workspace file/folder and requires approval. See [`docs/REQUESTED_FEATURE_COVERAGE.md`](docs/REQUESTED_FEATURE_COVERAGE.md) for an honest status matrix of all requested capabilities. See [`docs/SECURITY_RESEARCH_BASELINE.md`](docs/SECURITY_RESEARCH_BASELINE.md) for the research synthesis from CERT-In, NIST, Microsoft, Wazuh, Suricata, OPNsense, Tailscale and CISA, and [`docs/AUTONOMOUS_DEFENCE_ARCHITECTURE.md`](docs/AUTONOMOUS_DEFENCE_ARCHITECTURE.md), [`docs/DEFENSIVE_THREAT_MODEL.md`](docs/DEFENSIVE_THREAT_MODEL.md), [`docs/OPEN_SOURCE_SECURITY_INTEGRATIONS.md`](docs/OPEN_SOURCE_SECURITY_INTEGRATIONS.md), [`docs/CYBERSECURITY.md`](docs/CYBERSECURITY.md), [`docs/CYBERSECURITY_REFERENCES.md`](docs/CYBERSECURITY_REFERENCES.md), and [`docs/SECURITY.md`](docs/SECURITY.md).
 
+## Offline investigation CLI
+The analyst-supplied JSON investigation workflow is documented in [`docs/OFFLINE_INVESTIGATION_CLI.md`](docs/OFFLINE_INVESTIGATION_CLI.md). It composes correlation, evidence triage, and offline playbook lookup; it is not a live collector, evidence authenticator, or autonomous response system.
+
 ## Market intelligence division
 
 GODMAN's initial quantitative research engine calculates SMA, EMA, RSI, MACD,
