@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from datetime import date, datetime
 from typing import Any
@@ -37,6 +38,21 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 def _reject_constant(value: str) -> None:
     raise CatalogValidationError("non-standard JSON numeric constant")
+
+
+def _bounded_int(value: str) -> int:
+    if len(value.lstrip("-")) > 20:
+        raise CatalogValidationError("JSON integer exceeds numeric token limit")
+    return int(value)
+
+
+def _finite_float(value: str) -> float:
+    if len(value) > 128:
+        raise CatalogValidationError("JSON number exceeds numeric token limit")
+    parsed = float(value)
+    if not math.isfinite(parsed):
+        raise CatalogValidationError("JSON number must be finite")
+    return parsed
 
 
 def _date_field(value: Any, field: str) -> date:
@@ -118,6 +134,8 @@ def validate_kev_snapshot(raw: bytes) -> dict[str, Any]:
             text,
             object_pairs_hook=_unique_object,
             parse_constant=_reject_constant,
+            parse_int=_bounded_int,
+            parse_float=_finite_float,
         )
     except (UnicodeError, json.JSONDecodeError, RecursionError) as exc:
         raise CatalogValidationError("snapshot is not valid UTF-8 JSON") from exc
