@@ -64,6 +64,15 @@ class InvestigationCliTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("invalid_schema", error)
 
+    def test_event_fields_with_wrong_types_are_rejected(self):
+        code, output, error = self.invoke({
+            "events": [{"timestamp": 123, "host": "workstation", "category": "login"}],
+            "observations": [],
+        })
+        self.assertEqual(code, 2)
+        self.assertEqual(output, "")
+        self.assertIn("invalid_schema", error)
+
     def test_invalid_window_is_rejected_before_processing(self):
         code, output, error = self.invoke(
             {"events": [], "observations": []}, ("--window-seconds", "0")
