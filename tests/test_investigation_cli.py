@@ -113,6 +113,31 @@ class InvestigationCliTests(unittest.TestCase):
             self.assertEqual(stdout.getvalue(), "")
             self.assertIn("input_read_error", stderr.getvalue())
 
+
+    def test_excessive_json_nesting_is_rejected_before_decode(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "deep.json"
+            path.write_text('{"events":' + '[' * 70 + ']' * 70 + ',"observations":[]}', encoding="utf-8")
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                with patch("sys.argv", ["godman-investigate", str(path)]):
+                    code = main()
+            self.assertEqual(code, 2)
+            self.assertEqual(stdout.getvalue(), "")
+            self.assertIn("input_read_error", stderr.getvalue())
+
+    def test_oversized_nested_json_string_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "long.json"
+            path.write_text('{"events":[],"observations":[],"meta":{"note":"' + "x" * 70_000 + '"}}', encoding="utf-8")
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                with patch("sys.argv", ["godman-investigate", str(path)]):
+                    code = main()
+            self.assertEqual(code, 2)
+            self.assertEqual(stdout.getvalue(), "")
+            self.assertIn("input_read_error", stderr.getvalue())
+
     def test_investigation_exception_details_are_not_disclosed(self):
         payload = {"events": [], "observations": []}
         with patch(
