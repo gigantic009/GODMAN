@@ -75,7 +75,7 @@ def _date_time_field(value: Any, field: str) -> datetime:
     # precision widths. RFC 3339 permits arbitrary digits, so normalize the
     # fraction to microseconds for parsing while retaining the original input.
     normalized = re.sub(
-        r"\\.(\\d+)(?=(?:\\+|-)[0-9]{2}:[0-9]{2}$)",
+        r"\.(\d+)(?=(?:\+|-)[0-9]{2}:[0-9]{2}$)",
         lambda match: "." + match.group(1)[:6].ljust(6, "0"),
         normalized,
     )
