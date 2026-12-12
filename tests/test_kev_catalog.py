@@ -76,8 +76,14 @@ class KevCatalogTests(unittest.TestCase):
             validate_kev_snapshot(raw)
 
     def test_invalid_utf8_rejected(self):
+        raw = b'{"title":"' + bytes([0xff]) + b'"}'
         with self.assertRaisesRegex(CatalogValidationError, "UTF-8"):
-            validate_kev_snapshot(b'{"title":"\\xff"}' + b"\\xff")
+            validate_kev_snapshot(raw)
+
+    def test_excessive_nesting_rejected_before_decode(self):
+        raw = b'{"vulnerabilities":' + b'[' * 70 + b']' * 70 + b'}'
+        with self.assertRaisesRegex(CatalogValidationError, "nesting"):
+            validate_kev_snapshot(raw)
 
     def test_non_object_root_rejected(self):
         with self.assertRaisesRegex(CatalogValidationError, "root"):
