@@ -118,6 +118,11 @@ class KevCatalogTests(unittest.TestCase):
         with self.assertRaisesRegex(CatalogValidationError, "UTF-8"):
             validate_kev_snapshot(raw)
 
+    def test_escaped_surrogate_rejected(self):
+        raw = self.encoded().replace(b"Example Vendor", b"\\\\ud800")
+        with self.assertRaisesRegex(CatalogValidationError, "Unicode surrogate"):
+            validate_kev_snapshot(raw)
+
     def test_excessive_nesting_rejected_before_decode(self):
         raw = b'{"vulnerabilities":' + b'[' * 70 + b']' * 70 + b'}'
         with self.assertRaisesRegex(CatalogValidationError, "nesting"):
