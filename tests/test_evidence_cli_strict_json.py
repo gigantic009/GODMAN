@@ -108,5 +108,19 @@ class EvidenceCliStrictJsonTests(unittest.TestCase):
         self.assertIn("RecursionError", stderr)
 
 
+
+    def test_unexpected_triage_exception_does_not_leak_details(self):
+        payload = (
+            b'[{"finding_type":"sample","asset":"host","observation":"sample",'
+            b'"evidence_ref":"fixture"}]'
+        )
+        with patch("jarvis.evidence_cli.build_report", side_effect=RuntimeError("INTERNAL-DETAIL")):
+            status, stdout, stderr = self.run_cli(payload)
+        self.assertEqual(status, 2)
+        self.assertEqual(stdout, "")
+        self.assertIn('"error": "triage_error"', stderr)
+        self.assertNotIn("INTERNAL-DETAIL", stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
