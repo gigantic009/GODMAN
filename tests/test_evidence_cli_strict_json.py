@@ -1,6 +1,7 @@
 """Regression tests for strict JSON parsing in the offline evidence CLI."""
 import contextlib
 import io
+import json
 import sys
 import tempfile
 import unittest
@@ -131,7 +132,7 @@ class EvidenceCliStrictJsonTests(unittest.TestCase):
         for payload in payloads:
             with self.subTest(payload=payload):
                 status, stdout, stderr = self.run_cli(payload)
-                report = __import__("json").loads(stdout)
+                report = json.loads(stdout)
                 self.assertEqual(status, 1)
                 self.assertEqual(stderr, "")
                 self.assertEqual(report["input_count"], 1)
