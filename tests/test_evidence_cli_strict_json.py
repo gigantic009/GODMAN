@@ -61,9 +61,6 @@ class EvidenceCliStrictJsonTests(unittest.TestCase):
         self.assertEqual(stderr, "")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_duplicate_keys_are_rejected_in_nested_objects_and_escaped_names(self):
         payloads = (
             b'[{"finding_type":"sample","asset":"host","observation":"sample",'
@@ -79,3 +76,7 @@ if __name__ == "__main__":
                 self.assertIn('"error": "input_read_error"', stderr)
                 self.assertIn("ValueError", stderr)
 
+
+
+if __name__ == "__main__":
+    unittest.main()
