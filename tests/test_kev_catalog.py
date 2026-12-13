@@ -75,9 +75,9 @@ class KevCatalogTests(unittest.TestCase):
             validate_catalog_bytes(json.dumps(document).encode())
 
     def test_lone_surrogate_in_text_is_rejected(self):
-        document = fixture()
-        document["vulnerabilities"][0]["vendorProject"] = "\\ud800"
-        raw = json.dumps(document).encode("utf-8")
+        raw = json.dumps(fixture()).encode("utf-8").replace(
+            b"Example Vendor", bytes([92]) + b"ud800"
+        )
         with self.assertRaisesRegex(ValueError, "unicode_surrogate"):
             validate_catalog_bytes(raw)
 
