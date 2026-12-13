@@ -86,8 +86,9 @@ def main() -> int:
 
     try:
         report = build_report(records)
-    except (TypeError, ValueError):
-        # Do not echo exception text: downstream validation may include caller data.
+    except Exception:
+        # Fail closed for unexpected report-building errors at this untrusted-input
+        # boundary. Do not echo exception text or emit a partial report.
         return _error("triage_error", "Evidence could not be processed safely.")
     # ASCII-escaped JSON is portable to redirected Windows stdout using legacy
     # code pages; consumers still recover the original Unicode via json.loads.
