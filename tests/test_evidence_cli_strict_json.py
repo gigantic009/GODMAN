@@ -99,5 +99,14 @@ class EvidenceCliStrictJsonTests(unittest.TestCase):
         self.assertIn('"error": "input_too_large"', stderr)
 
 
+    def test_deeply_nested_json_fails_closed_without_traceback(self):
+        payload = b"[" * 1200 + b"]" * 1200
+        status, stdout, stderr = self.run_cli(payload)
+        self.assertEqual(status, 2)
+        self.assertEqual(stdout, "")
+        self.assertIn('"error": "input_read_error"', stderr)
+        self.assertIn("RecursionError", stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
