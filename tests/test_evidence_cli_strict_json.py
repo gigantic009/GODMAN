@@ -101,7 +101,7 @@ class EvidenceCliStrictJsonTests(unittest.TestCase):
 
 
     def test_deeply_nested_json_fails_closed_without_traceback(self):
-        payload = b"[" * 1200 + b"]" * 1200
+        payload = (\n            b\'[{"finding_type":"sample","asset":"host","observation":"sample",\'\n            b\'"evidence_ref":"fixture","extra":\' + b"[" * 1200 + b"0" + b"]" * 1200 + b"}]"\n        )
         status, stdout, stderr = self.run_cli(payload)
         self.assertEqual(status, 2)
         self.assertEqual(stdout, "")
