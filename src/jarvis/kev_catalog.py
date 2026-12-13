@@ -78,7 +78,7 @@ def _date_time_field(value: Any, field: str) -> datetime:
     # (including four digits). Normalize to exactly six digits for parsing;
     # preserve the original source timestamp in returned metadata.
     normalized = re.sub(
-        r"\\.([0-9]+)(?=(?:\\+00:00|[+-][0-9]{2}:[0-9]{2})$)",
+        r"\.([0-9]+)(?=(?:\+00:00|[+-][0-9]{2}:[0-9]{2})$)",
         lambda match: "." + match.group(1)[:6].ljust(6, "0"),
         normalized,
     )
