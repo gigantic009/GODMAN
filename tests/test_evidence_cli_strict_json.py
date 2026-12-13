@@ -121,6 +121,25 @@ class EvidenceCliStrictJsonTests(unittest.TestCase):
         self.assertIn('"error": "triage_error"', stderr)
         self.assertNotIn("INTERNAL-DETAIL", stderr)
 
+    def test_semantically_invalid_fields_are_rejected_without_scoring(self):
+        payloads = (
+            b'[{"finding_type":"sample","asset":"host","observation":"sample",'
+            b'"evidence_ref":"fixture","severity":"urgent"}]',
+            b'[{"finding_type":"sample","asset":"host","observation":"sample",'
+            b'"evidence_ref":"fixture","verified":"false"}]',
+        )
+        for payload in payloads:
+            with self.subTest(payload=payload):
+                status, stdout, stderr = self.run_cli(payload)
+                report = __import__("json").loads(stdout)
+                self.assertEqual(status, 1)
+                self.assertEqual(stderr, "")
+                self.assertEqual(report["input_count"], 1)
+                self.assertEqual(report["valid_count"], 0)
+                self.assertEqual(report["rejected_count"], 1)
+                self.assertEqual(report["findings"], [])
+                self.assertTrue(report["validation_errors"])
+
 
 if __name__ == "__main__":
     unittest.main()
