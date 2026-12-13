@@ -77,6 +77,20 @@ class EvidenceCliStrictJsonTests(unittest.TestCase):
                 self.assertIn("ValueError", stderr)
 
 
+    def test_triage_exception_does_not_echo_untrusted_exception_text(self):
+        payload = (
+            b'[{"finding_type":"sample","asset":"host","observation":"sample",'
+            b'"evidence_ref":"fixture"}]'
+        )
+        with patch("jarvis.evidence_cli.build_report", side_effect=ValueError("SECRET-INPUT-FRAGMENT")):
+            status, stdout, stderr = self.run_cli(payload)
+        self.assertEqual(status, 2)
+        self.assertEqual(stdout, "")
+        self.assertIn('"error": "triage_error"', stderr)
+        self.assertIn("could not be processed safely", stderr)
+        self.assertNotIn("SECRET-INPUT-FRAGMENT", stderr)
+
+
 
 if __name__ == "__main__":
     unittest.main()
