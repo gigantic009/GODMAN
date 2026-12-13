@@ -15,21 +15,29 @@ class ApprovalRequired(PermissionError):
 class SecurityPolicy:
     """Small explicit policy; never infer permission from an LLM request."""
 
+    _ALLOWED_RISKS = frozenset({"read", "write", "external", "system"})
+
     def __init__(self, approval_callback=None):
         self.approval_callback = approval_callback or self._console_approval
 
     @staticmethod
     def _console_approval(tool_name: str, arguments: dict[str, Any]) -> bool:
-        print(f"\nGODMAN wants to run: {tool_name}")
+        print(f"\\nGODMAN wants to run: {tool_name}")
         print(f"Arguments: {json.dumps(arguments, ensure_ascii=False, indent=2)}")
         answer = input("Approve this action? Type YES: ").strip()
         return answer == "YES"
 
     def authorize(self, tool_name: str, arguments: dict[str, Any], *, risk: str) -> None:
+        # Validate the entire authorization envelope before any risk-based bypass.
+        # Tool metadata may originate from model-generated function calls.
+        if not isinstance(tool_name, str) or not tool_name.strip():
+            raise ValueError("Invalid tool name")
+        if not isinstance(arguments, dict):
+            raise ValueError("Tool arguments must be an object")
+        if not isinstance(risk, str) or risk not in self._ALLOWED_RISKS:
+            raise ValueError("Unknown risk class")
         if risk == "read":
             return
-        if risk not in {"write", "external", "system"}:
-            raise ValueError(f"Unknown risk class: {risk}")
         if not self.approval_callback(tool_name, arguments):
             raise ApprovalRequired(f"User declined action: {tool_name}")
 
