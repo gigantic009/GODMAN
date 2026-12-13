@@ -15,7 +15,7 @@ MAX_CATALOG_BYTES = 25 * 1024 * 1024
 MAX_VULNERABILITIES = 100_000
 _CVE_ID = re.compile(r"^CVE-[0-9]{4}-[0-9]{4,19}$")
 _CWE_ID = re.compile(r"^CWE-[0-9]{1,7}$")
-_RELEASE_TIMESTAMP = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$")
+_RELEASE_TIMESTAMP = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?Z$")
 _REQUIRED_ENTRY_FIELDS = {
     "cveID", "vendorProject", "product", "vulnerabilityName", "dateAdded",
     "shortDescription", "requiredAction", "dueDate",
