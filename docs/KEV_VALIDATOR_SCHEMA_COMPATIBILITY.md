@@ -24,6 +24,19 @@ The schema's `dateReleased` description gives an example precision of millisecon
 
 The schema does not set `additionalProperties: false` on the catalog or vulnerability objects. Unknown properties therefore must not be described as rejected by schema validation.
 
+## Forensic triage interpretation
+
+CISA's KEV schema and field descriptions are catalog-level intelligence, not a substitute for local asset evidence. CISA's guidance on the `forensicTriage` field says:
+
+- `Yes` represents CISA's determination that forensic triage is required under BOD 26-04.
+- `No` is not a direction to disregard an organization's own asset-specific evidence.
+- If an organization has evidence that an affected asset is publicly exposed, the CVE is in KEV, and exploitation has total-control technical impact, its own evidence may warrant forensic triage even if the catalog says `No`; the apparent discrepancy should be raised with CISA.
+- Public exposure alone is not sufficient for that cited triage condition.
+
+Reference: https://github.com/cisagov/kev-data/issues/11
+
+GODMAN must display this field as sourced intelligence and must not treat `No` as a local “safe/no triage needed” verdict. Asset exposure, product/version match, exploitability, and incident evidence require separate assessment and provenance.
+
 ## Trust boundary
 
 - Snapshot bytes are supplied by the caller; this module does not download or authenticate them.
@@ -43,3 +56,4 @@ Before calling this validator production-ready:
 5. Document intentional stricter and more permissive checks separately.
 6. Test supported Python versions on the exact PR head.
 7. Keep publisher authentication, inventory match confidence, and local exposure as distinct statuses.
+8. Preserve CISA's forensic-triage meaning; never turn catalog `No` into a local negative finding.
