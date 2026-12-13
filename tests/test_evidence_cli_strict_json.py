@@ -63,3 +63,19 @@ class EvidenceCliStrictJsonTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_duplicate_keys_are_rejected_in_nested_objects_and_escaped_names(self):
+        payloads = (
+            b'[{"finding_type":"sample","asset":"host","observation":"sample",'
+            b'"evidence_ref":"fixture","extra":{"key":1,"key":2}}]',
+            b'[{"finding_type":"sample","asset":"host","observation":"sample",'
+            b'"evidence_ref":"fixture","extra":{"name":1,"\\u006eame":2}}]',
+        )
+        for payload in payloads:
+            with self.subTest(payload=payload):
+                status, stdout, stderr = self.run_cli(payload)
+                self.assertEqual(status, 2)
+                self.assertEqual(stdout, "")
+                self.assertIn('"error": "input_read_error"', stderr)
+                self.assertIn("ValueError", stderr)
+
