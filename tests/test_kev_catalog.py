@@ -22,7 +22,7 @@ def fixture():
         "knownRansomwareCampaignUse": "Unknown",
         "cwes": ["CWE-79"],
     }
-    return {"catalogVersion": "2025.01.02", "dateReleased": "2025-01-02T12:00:00Z",
+    return {"title": "CISA Catalog of Known Exploited Vulnerabilities",\n            "catalogVersion": "2025.01.02", "dateReleased": "2025-01-02T12:00:00Z",
             "count": 1, "vulnerabilities": [entry]}
 
 
@@ -72,6 +72,30 @@ class KevCatalogTests(unittest.TestCase):
         document = fixture()
         document["vulnerabilities"][0]["knownRansomwareCampaignUse"] = "Maybe"
         with self.assertRaisesRegex(ValueError, "invalid_ransomware_value"):
+            validate_catalog_bytes(json.dumps(document).encode())
+
+    def test_lone_surrogate_in_text_is_rejected(self):
+        raw = json.dumps(fixture()).encode("utf-8").replace(
+            b"Example Vendor", bytes([92]) + b"ud800"
+        )
+        with self.assertRaisesRegex(ValueError, "unicode_surrogate"):
+            validate_catalog_bytes(raw)
+
+    def test_release_timestamp_requires_utc_and_accepts_fractional_seconds(self):
+        document = fixture()
+        document["dateReleased"] = "2025-01-02T12:00:00.1234Z"
+        self.assertEqual(validate_catalog_bytes(json.dumps(document).encode())["count"], 1)
+        document["dateReleased"] = "2025-01-02T12:00:00"
+        with self.assertRaisesRegex(ValueError, "invalid_date_released"):
+            validate_catalog_bytes(json.dumps(document).encode())
+        document["dateReleased"] = "2025-01-02T12:00:00+01:00"
+        with self.assertRaisesRegex(ValueError, "invalid_date_released"):
+            validate_catalog_bytes(json.dumps(document).encode())
+
+    def test_unknown_catalog_root_field_rejected(self):
+        document = fixture()
+        document["unexpected"] = "value"
+        with self.assertRaisesRegex(ValueError, "invalid_catalog_fields"):
             validate_catalog_bytes(json.dumps(document).encode())
 
     def test_input_size_bound(self):

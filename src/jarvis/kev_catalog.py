@@ -15,6 +15,7 @@ MAX_CATALOG_BYTES = 25 * 1024 * 1024
 MAX_VULNERABILITIES = 100_000
 _CVE_ID = re.compile(r"^CVE-[0-9]{4}-[0-9]{4,19}$")
 _CWE_ID = re.compile(r"^CWE-[0-9]{1,7}$")
+_RELEASE_TIMESTAMP = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?Z$")
 _REQUIRED_ENTRY_FIELDS = {
     "cveID", "vendorProject", "product", "vulnerabilityName", "dateAdded",
     "shortDescription", "requiredAction", "dueDate",
@@ -33,6 +34,21 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 def _reject_constant(_: str) -> None:
     raise ValueError("nonstandard_json_constant")
+
+
+def _reject_surrogates(value: Any) -> None:
+    """Reject escaped lone UTF-16 surrogates before data reaches report encoders."""
+    pending = [value]
+    while pending:
+        current = pending.pop()
+        if isinstance(current, str):
+            if any(0xD800 <= ord(char) <= 0xDFFF for char in current):
+                raise ValueError("unicode_surrogate")
+        elif isinstance(current, dict):
+            pending.extend(current.keys())
+            pending.extend(current.values())
+        elif isinstance(current, list):
+            pending.extend(current)
 
 
 def _bounded_text(value: Any, field: str, limit: int) -> None:
