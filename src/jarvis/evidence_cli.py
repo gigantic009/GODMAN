@@ -18,6 +18,21 @@ _ALLOWED_FIELDS = {
 }
 
 
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """Reject duplicate JSON keys instead of silently accepting the last value."""
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("JSON contains a duplicate object key.")
+        result[key] = value
+    return result
+
+
+def _reject_constant(value: str) -> None:
+    """Reject JavaScript-style NaN/Infinity tokens that are not standard JSON."""
+    raise ValueError(f"JSON contains a non-standard numeric constant: {value}")
+
+
 def _error(code: str, message: str) -> int:
     print(json.dumps({"error": code, "message": message}), file=sys.stderr)
     return 2
@@ -41,11 +56,16 @@ def main() -> int:
         if len(raw_bytes) > _MAX_INPUT_BYTES:
             return _error("input_too_large", f"Input exceeds {_MAX_INPUT_BYTES} bytes.")
         raw = raw_bytes.decode("utf-8")
-        payload = json.loads(raw)
+        payload = json.loads(
+            raw,
+            object_pairs_hook=_unique_object,
+            parse_constant=_reject_constant,
+        )
     except (OSError, UnicodeError, json.JSONDecodeError, RecursionError, ValueError) as exc:
-        # Deeply nested JSON can exhaust the decoder's recursion limit. Treat it
-        # as invalid input rather than allowing an unhandled traceback.
-        return _error("input_read_error", str(exc))
+        # Deeply nested JSON can exhaust the decoder's recursion limit. Duplicate
+        # keys and non-standard constants are also rejected as malformed input.
+        # Avoid exposing parser internals or attacker-controlled snippets in errors.
+        return _error("input_read_error", f"Input is invalid UTF-8 JSON ({type(exc).__name__}).")
 
     if not isinstance(payload, list):
         return _error("invalid_schema", "Top-level JSON value must be an array.")
