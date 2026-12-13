@@ -161,6 +161,20 @@ class InvestigationCliTests(unittest.TestCase):
         self.assertNotIn("C:/private/secret", error)
         self.assertNotIn("hostile input", error)
 
+    def test_unexpected_investigation_exception_is_sanitized(self):
+        payload = {"events": [], "observations": []}
+        secret = "PRIVATE_SENTINEL_internal_path_77"
+        with patch(
+            "jarvis.investigation_cli.run_offline_investigation",
+            side_effect=RuntimeError(secret),
+        ):
+            code, output, error = self.invoke(payload)
+        self.assertEqual(code, 2)
+        self.assertEqual(output, "")
+        self.assertIn("investigation_error", error)
+        self.assertNotIn(secret, error)
+        self.assertLess(len(error), 500)
+
     def test_event_missing_timestamp_is_rejected_instead_of_silently_skipped(self):
         code, output, error = self.invoke({
             "events": [{"host": "workstation", "category": "login"}],
