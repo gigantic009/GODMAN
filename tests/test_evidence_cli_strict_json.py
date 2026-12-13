@@ -91,6 +91,13 @@ class EvidenceCliStrictJsonTests(unittest.TestCase):
         self.assertNotIn("SECRET-INPUT-FRAGMENT", stderr)
 
 
+    def test_input_byte_limit_is_enforced_before_json_decode(self):
+        with patch("jarvis.evidence_cli._MAX_INPUT_BYTES", 10):
+            status, stdout, stderr = self.run_cli(b"[]" + b"x" * 9)
+        self.assertEqual(status, 2)
+        self.assertEqual(stdout, "")
+        self.assertIn('"error": "input_too_large"', stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
