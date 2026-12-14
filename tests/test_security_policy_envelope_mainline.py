@@ -83,7 +83,7 @@ class SecurityPolicyEnvelopeTests(unittest.TestCase):
         called = []
         with self.assertRaises(ValueError):
             SecurityPolicy(lambda *_: called.append(True)).authorize(
-                "tool", {"payload": "\\ud800"}, risk="write"
+                "tool", {"payload": "chr(0xD800)"}, risk="write"
             )
         self.assertEqual(called, [])
 
