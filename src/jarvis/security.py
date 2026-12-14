@@ -64,7 +64,7 @@ class AuditLog:
         if required and not value.strip():
             raise ValueError(f"{field} must not be empty")
         # Prevent control characters from forging records in downstream text exports.
-        value = value.replace("\\", "\\\\").replace("\r", "\\r").replace("\\n", "\\\\n").replace("\\t", "\\\\t").replace("\\x00", "\\\\0")
+        value = value.replace("\\", "\\\\").replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t").replace("\x00", "\\0")
         return value[:max_length]
 
     def record(self, tool_name: str, risk: str, outcome: str, details: str = "") -> None:
