@@ -6,6 +6,7 @@ network access, scanning, evidence authentication, or remediation occurs.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from datetime import datetime
@@ -159,6 +160,13 @@ def main() -> int:
         report = run_offline_investigation(
             events, evidence_records, window_seconds=args.window_seconds
         )
+        # Bind the report to the exact analyst-supplied bytes. This is
+        # reproducibility metadata, not a signature or source-authentication claim.
+        report["input_provenance"] = {
+            "sha256": hashlib.sha256(raw_bytes).hexdigest(),
+            "byte_length": len(raw_bytes),
+            "trust": "caller_supplied_unverified_bytes",
+        }
     except Exception:
         # Fail closed on ordinary processing failures without exposing internal
         # exception text, paths, or untrusted field values. SystemExit,
