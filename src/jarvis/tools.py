@@ -35,6 +35,14 @@ class ToolRegistry:
         self._tools: dict[str, Tool] = {}
 
     def register(self, tool: Tool) -> None:
+        if not isinstance(tool, Tool):
+            raise TypeError("Only Tool definitions may be registered.")
+        if not isinstance(tool.name, str) or not tool.name or tool.name != tool.name.strip():
+            raise ValueError("Tool name must be a nonempty, unpadded string.")
+        if tool.risk not in {"read", "write", "external", "system"}:
+            raise ValueError(f"Unsupported tool risk class: {tool.risk}")
+        if not callable(tool.handler):
+            raise TypeError("Tool handler must be callable.")
         if tool.name in self._tools:
             raise ValueError(f"Tool already registered: {tool.name}")
         self._tools[tool.name] = tool
@@ -57,9 +65,18 @@ class ToolRegistry:
         ]
 
     def execute(self, name: str, arguments: dict[str, Any] | None = None) -> Any:
+        if not isinstance(name, str) or not name or name != name.strip():
+            raise ValueError("Tool name must be a nonempty, unpadded string.")
         if name not in self._tools:
             raise KeyError(f"Tool is not allow-listed: {name}")
-        args = arguments or {}
+        if arguments is None:
+            args = {}
+        elif isinstance(arguments, dict):
+            args = arguments
+        else:
+            raise TypeError("Tool arguments must be a JSON object (dictionary).")
+        if any(not isinstance(key, str) for key in args):
+            raise TypeError("Tool argument keys must be strings.")
         tool = self._tools[name]
         try:
             self.policy.authorize(name, args, risk=tool.risk)
