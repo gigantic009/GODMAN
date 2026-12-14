@@ -22,6 +22,19 @@ class ApprovalSnapshotTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             policy.authorize("write", {"value": object()}, risk="write")
 
+    def test_non_string_json_object_key_rejected_before_coercion(self):
+        policy = SecurityPolicy(approval_callback=lambda *_: self.fail("callback invoked"))
+        with self.assertRaises(ValueError):
+            policy.authorize("write", {1: "numeric key"}, risk="write")
+
+    def test_excessive_nesting_rejected_before_prompt(self):
+        value = "leaf"
+        for _ in range(SecurityPolicy._MAX_JSON_DEPTH + 2):
+            value = [value]
+        policy = SecurityPolicy(approval_callback=lambda *_: self.fail("callback invoked"))
+        with self.assertRaises(ValueError):
+            policy.authorize("write", {"payload": value}, risk="write")
+
     def test_oversized_arguments_rejected_before_prompt(self):
         policy = SecurityPolicy(approval_callback=lambda *_: self.fail("callback invoked"))
         with self.assertRaises(ValueError):
