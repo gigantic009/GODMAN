@@ -26,10 +26,17 @@ class SecurityPolicy:
         return answer == "YES"
 
     def authorize(self, tool_name: str, arguments: dict[str, Any], *, risk: str) -> None:
+        # Validate the complete request envelope before any risk-based bypass.
+        # Tool requests may originate from model output and must not be trusted
+        # merely because their declared risk is low.
+        if not isinstance(tool_name, str) or not tool_name.strip():
+            raise ValueError("Invalid tool name")
+        if not isinstance(arguments, dict):
+            raise ValueError("Tool arguments must be an object")
+        if risk not in {"read", "write", "external", "system"}:
+            raise ValueError(f"Unknown risk class: {risk}")
         if risk == "read":
             return
-        if risk not in {"write", "external", "system"}:
-            raise ValueError(f"Unknown risk class: {risk}")
         if not self.approval_callback(tool_name, arguments):
             raise ApprovalRequired(f"User declined action: {tool_name}")
 
