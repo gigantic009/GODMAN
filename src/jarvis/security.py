@@ -15,6 +15,9 @@ class ApprovalRequired(PermissionError):
 class SecurityPolicy:
     """Small explicit policy; never infer permission from an LLM request."""
 
+    _RISKS = frozenset({"read", "write", "external", "system"})
+    _MAX_APPROVAL_ARGUMENT_BYTES = 64 * 1024
+
     def __init__(self, approval_callback=None):
         self.approval_callback = approval_callback or self._console_approval
 
@@ -25,13 +28,35 @@ class SecurityPolicy:
         answer = input("Approve this action? Type YES: ").strip()
         return answer == "YES"
 
-    def authorize(self, tool_name: str, arguments: dict[str, Any], *, risk: str) -> None:
-        if risk == "read":
-            return
-        if risk not in {"write", "external", "system"}:
+    @classmethod
+    def _validated_snapshot(cls, tool_name: Any, arguments: Any, risk: Any):
+        if not isinstance(tool_name, str) or not tool_name.strip():
+            raise ValueError("Tool name must be a non-empty string")
+        if not isinstance(arguments, dict):
+            raise ValueError("Tool arguments must be a dictionary")
+        if not isinstance(risk, str) or risk not in cls._RISKS:
             raise ValueError(f"Unknown risk class: {risk}")
-        if not self.approval_callback(tool_name, arguments):
-            raise ApprovalRequired(f"User declined action: {tool_name}")
+
+        # JSON round-trip rejects non-JSON values and detaches nested mutable data.
+        try:
+            encoded = json.dumps(
+                arguments, ensure_ascii=False, allow_nan=False, sort_keys=True,
+                separators=(",", ":"),
+            )
+            if len(encoded.encode("utf-8")) > cls._MAX_APPROVAL_ARGUMENT_BYTES:
+                raise ValueError("Tool arguments exceed the approval display limit")
+            snapshot = json.loads(encoded)
+        except (TypeError, ValueError, RecursionError) as exc:
+            raise ValueError("Tool arguments must be bounded, valid JSON data") from exc
+        return tool_name.strip(), snapshot, risk
+
+    def authorize(self, tool_name: str, arguments: dict[str, Any], *, risk: str) -> None:
+        name, snapshot, validated_risk = self._validated_snapshot(tool_name, arguments, risk)
+        if validated_risk == "read":
+            return
+        # Approval sees a detached snapshot, never the caller's mutable object.
+        if not self.approval_callback(name, snapshot):
+            raise ApprovalRequired(f"User declined action: {name}")
 
 
 class AuditLog:
