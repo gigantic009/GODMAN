@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import io
 import json
 import sys
@@ -46,6 +47,11 @@ class InvestigationCliTests(unittest.TestCase):
         self.assertEqual(report["report_type"], "offline_investigation")
         self.assertEqual(report["triage"]["valid_count"], 1)
         self.assertIn("No collection", report["scope_note"])
+        expected_bytes = json.dumps({"events": [], "observations": [self.evidence()]}).encode("utf-8")
+        provenance = report["input_provenance"]
+        self.assertEqual(provenance["sha256"], hashlib.sha256(expected_bytes).hexdigest())
+        self.assertEqual(provenance["byte_length"], len(expected_bytes))
+        self.assertEqual(provenance["trust"], "caller_supplied_unverified_bytes")
 
     def test_unknown_top_level_fields_are_rejected(self):
         code, output, error = self.invoke(
