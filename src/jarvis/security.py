@@ -20,6 +20,8 @@ class SecurityPolicy:
     MAX_ARGUMENT_BYTES = 65536
     MAX_ARGUMENT_DEPTH = 64
     MAX_ARGUMENT_NODES = 10000
+    MAX_STRING_CHARS = 16384
+    MAX_KEY_CHARS = 1024
     RISKS = frozenset({"read", "write", "external", "system"})
 
     def __init__(self, approval_callback=None):
@@ -43,7 +45,15 @@ class SecurityPolicy:
                 raise ValueError("Tool arguments exceed the maximum value count")
             if depth > cls.MAX_ARGUMENT_DEPTH:
                 raise ValueError("Tool arguments exceed the maximum nesting depth")
-            if value is None or type(value) in (str, bool, int):
+            if value is None or type(value) in (bool, int):
+                return
+            if type(value) is str:
+                if len(value) > cls.MAX_STRING_CHARS:
+                    raise ValueError("Tool argument string exceeds the character limit")
+                try:
+                    value.encode("utf-8", errors="strict")
+                except UnicodeEncodeError as exc:
+                    raise ValueError("Tool argument strings must be valid Unicode") from exc
                 return
             if type(value) is float:
                 if not math.isfinite(value):
@@ -57,6 +67,12 @@ class SecurityPolicy:
                 for key, item in value.items():
                     if type(key) is not str:
                         raise ValueError("Tool argument object keys must be strings")
+                    if len(key) > cls.MAX_KEY_CHARS:
+                        raise ValueError("Tool argument object key exceeds the character limit")
+                    try:
+                        key.encode("utf-8", errors="strict")
+                    except UnicodeEncodeError as exc:
+                        raise ValueError("Tool argument keys must be valid Unicode") from exc
                     validate(item, depth + 1)
                 return
             raise ValueError(f"Unsupported tool argument value: {type(value).__name__}")
