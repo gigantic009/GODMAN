@@ -62,8 +62,9 @@ class ApprovalSnapshotTests(unittest.TestCase):
 
     def test_invalid_tool_name_rejected(self):
         policy = SecurityPolicy(approval_callback=lambda *_: True)
-        with self.assertRaises(ValueError):
-            policy.authorize("   ", {}, risk="write")
+        for name in ("   ", " write_tool", "write_tool "):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                policy.authorize(name, {}, risk="write")
 
 
 if __name__ == "__main__":
