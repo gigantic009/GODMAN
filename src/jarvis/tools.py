@@ -1,6 +1,8 @@
 """Explicit, allow-listed local tools. No arbitrary shell execution exists here."""
 from __future__ import annotations
 
+import copy
+import json
 import platform
 import shutil
 import subprocess
@@ -34,10 +36,53 @@ class ToolRegistry:
         self.audit = audit
         self._tools: dict[str, Tool] = {}
 
+    MAX_SCHEMA_BYTES = 65536
+    MAX_TOOL_NAME = 128
+    MAX_DESCRIPTION_CHARS = 4096
+    RISKS = frozenset({"read", "write", "external", "system"})
+
+    @classmethod
+    def _validated_schema_snapshot(cls, schema: dict[str, Any]) -> dict[str, Any]:
+        if type(schema) is not dict or schema.get("type") != "object":
+            raise ValueError("Tool parameters must be a JSON Schema object")
+        properties = schema.get("properties")
+        required = schema.get("required")
+        if type(properties) is not dict or type(required) is not list:
+            raise ValueError("Tool schema requires object properties and a required list")
+        if schema.get("additionalProperties") is not False:
+            raise ValueError("Tool schema must explicitly disable additional properties")
+        if any(type(key) is not str for key in properties):
+            raise ValueError("Tool schema property names must be strings")
+        if any(type(key) is not str or key not in properties for key in required):
+            raise ValueError("Required schema fields must name declared properties")
+        try:
+            encoded = json.dumps(schema, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Tool schema must contain only finite JSON values") from exc
+        if len(encoded.encode("utf-8")) > cls.MAX_SCHEMA_BYTES:
+            raise ValueError("Tool schema exceeds the 64 KiB limit")
+        return copy.deepcopy(schema)
+
     def register(self, tool: Tool) -> None:
+        if type(tool) is not Tool:
+            raise ValueError("Only explicit Tool definitions may be registered")
+        if type(tool.name) is not str or not tool.name or tool.name != tool.name.strip():
+            raise ValueError("Tool name must be a non-empty, unpadded string")
+        if len(tool.name) > self.MAX_TOOL_NAME:
+            raise ValueError("Tool name exceeds the 128-character limit")
+        if type(tool.description) is not str or not tool.description.strip():
+            raise ValueError("Tool description must be a non-empty string")
+        if len(tool.description) > self.MAX_DESCRIPTION_CHARS:
+            raise ValueError("Tool description exceeds the 4096-character limit")
+        if type(tool.risk) is not str or tool.risk not in self.RISKS:
+            raise ValueError(f"Unknown tool risk class: {tool.risk}")
+        if not callable(tool.handler):
+            raise ValueError("Tool handler must be callable")
+        schema = self._validated_schema_snapshot(tool.parameters)
         if tool.name in self._tools:
             raise ValueError(f"Tool already registered: {tool.name}")
-        self._tools[tool.name] = tool
+        # Tool is frozen, but its nested schema dict is mutable. Store our own copy.
+        self._tools[tool.name] = Tool(tool.name, tool.description, tool.risk, tool.handler, schema)
 
     def describe(self) -> list[dict[str, str]]:
         return [{"name": t.name, "description": t.description, "risk": t.risk}
@@ -50,16 +95,17 @@ class ToolRegistry:
                 "type": "function",
                 "name": tool.name,
                 "description": f"{tool.description} Risk level: {tool.risk}.",
-                "parameters": tool.parameters,
+                "parameters": copy.deepcopy(tool.parameters),
                 "strict": True,
             }
             for tool in self._tools.values()
         ]
 
     def execute(self, name: str, arguments: dict[str, Any] | None = None) -> Any:
-        if name not in self._tools:
+        if type(name) is not str or name not in self._tools:
             raise KeyError(f"Tool is not allow-listed: {name}")
-        args = arguments or {}
+        # Only None means omitted arguments. Do not mask malformed falsy values.
+        args = {} if arguments is None else arguments
         tool = self._tools[name]
         try:
             self.policy.authorize(name, args, risk=tool.risk)
