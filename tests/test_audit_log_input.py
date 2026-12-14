@@ -38,9 +38,9 @@ class AuditLogInputTests(unittest.TestCase):
 
     def test_record_rejects_nul_in_fields(self):
         with self.assertRaises(ValueError):
-            self.log.record("tool\\x00name", "read", "success")
+            self.log.record("tool\x00name", "read", "success")
         with self.assertRaises(ValueError):
-            self.log.record("tool", "read", "success", "detail\\x00bad")
+            self.log.record("tool", "read", "success", "detail\x00bad")
 
     def test_record_bounds_details(self):
         self.log.record("tool", "read", "success", "d" * 5000)
