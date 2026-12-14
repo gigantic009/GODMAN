@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,7 +14,13 @@ class ApprovalRequired(PermissionError):
 
 
 class SecurityPolicy:
-    """Small explicit policy; never infer permission from an LLM request."""
+    """Validate tool requests before applying least-privilege risk policy."""
+
+    MAX_TOOL_NAME = 128
+    MAX_ARGUMENT_BYTES = 65536
+    MAX_ARGUMENT_DEPTH = 64
+    MAX_ARGUMENT_NODES = 10000
+    RISKS = frozenset({"read", "write", "external", "system"})
 
     def __init__(self, approval_callback=None):
         self.approval_callback = approval_callback or self._console_approval
@@ -25,12 +32,58 @@ class SecurityPolicy:
         answer = input("Approve this action? Type YES: ").strip()
         return answer == "YES"
 
+    @classmethod
+    def _snapshot_arguments(cls, arguments: dict[str, Any]) -> dict[str, Any]:
+        nodes = 0
+
+        def validate(value: Any, depth: int) -> None:
+            nonlocal nodes
+            nodes += 1
+            if nodes > cls.MAX_ARGUMENT_NODES:
+                raise ValueError("Tool arguments exceed the maximum value count")
+            if depth > cls.MAX_ARGUMENT_DEPTH:
+                raise ValueError("Tool arguments exceed the maximum nesting depth")
+            if value is None or type(value) in (str, bool, int):
+                return
+            if type(value) is float:
+                if not math.isfinite(value):
+                    raise ValueError("Tool arguments must not contain non-finite numbers")
+                return
+            if type(value) is list:
+                for item in value:
+                    validate(item, depth + 1)
+                return
+            if type(value) is dict:
+                for key, item in value.items():
+                    if type(key) is not str:
+                        raise ValueError("Tool argument object keys must be strings")
+                    validate(item, depth + 1)
+                return
+            raise ValueError(f"Unsupported tool argument value: {type(value).__name__}")
+
+        validate(arguments, 0)
+        encoded = json.dumps(
+            arguments, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+        )
+        if len(encoded.encode("utf-8")) > cls.MAX_ARGUMENT_BYTES:
+            raise ValueError("Tool arguments exceed the 64 KiB approval limit")
+        # JSON round-trip gives the callback a detached, normalized snapshot.
+        return json.loads(encoded)
+
     def authorize(self, tool_name: str, arguments: dict[str, Any], *, risk: str) -> None:
+        if type(tool_name) is not str or not tool_name or tool_name != tool_name.strip():
+            raise ValueError("Tool name must be a non-empty, unpadded string")
+        if len(tool_name) > self.MAX_TOOL_NAME:
+            raise ValueError("Tool name exceeds the 128-character limit")
+        if type(risk) is not str or risk not in self.RISKS:
+            raise ValueError(f"Unknown risk class: {risk}")
+        if type(arguments) is not dict:
+            raise ValueError("Tool arguments must be a dictionary")
+
+        snapshot = self._snapshot_arguments(arguments)
         if risk == "read":
             return
-        if risk not in {"write", "external", "system"}:
-            raise ValueError(f"Unknown risk class: {risk}")
-        if not self.approval_callback(tool_name, arguments):
+        if not self.approval_callback(tool_name, snapshot):
             raise ApprovalRequired(f"User declined action: {tool_name}")
 
 
