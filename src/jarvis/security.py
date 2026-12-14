@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -38,7 +39,7 @@ class SecurityPolicy:
 
         value_type = type(value)
         if value is None or value_type in (str, bool, int, float):
-            if value_type is float and not __import__("math").isfinite(value):
+            if value_type is float and not math.isfinite(value):
                 raise ValueError("Non-finite numbers are not valid approval arguments")
             return
         if value_type is list:
