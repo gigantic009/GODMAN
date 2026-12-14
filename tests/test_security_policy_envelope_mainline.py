@@ -1,14 +1,17 @@
 """Regression tests for SecurityPolicy's authorization input boundary."""
+import sys
 import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from jarvis.security import ApprovalRequired, SecurityPolicy
 
 
 class SecurityPolicyEnvelopeTests(unittest.TestCase):
     def test_read_request_still_validates(self):
-        policy = SecurityPolicy(lambda *_: True)
         with self.assertRaises(ValueError):
-            policy.authorize("", {}, risk="read")
+            SecurityPolicy(lambda *_: True).authorize("", {}, risk="read")
 
     def test_unknown_risk_rejected(self):
         with self.assertRaises(ValueError):
@@ -16,9 +19,10 @@ class SecurityPolicyEnvelopeTests(unittest.TestCase):
 
     def test_non_string_keys_rejected_before_approval(self):
         called = []
-        policy = SecurityPolicy(lambda *args: called.append(args) or True)
         with self.assertRaises(ValueError):
-            policy.authorize("tool", {1: "coercion"}, risk="write")
+            SecurityPolicy(lambda *args: called.append(args) or True).authorize(
+                "tool", {1: "coercion"}, risk="write"
+            )
         self.assertEqual(called, [])
 
     def test_non_finite_values_rejected(self):
@@ -62,5 +66,5 @@ class SecurityPolicyEnvelopeTests(unittest.TestCase):
             SecurityPolicy(lambda *_: False).authorize("tool", {}, risk="system")
 
 
-if __ (name__ == "__main__"):
+if __name__ == "__main__":
     unittest.main()
