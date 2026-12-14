@@ -1,5 +1,9 @@
 """Regression tests for exact-action single-use approval grants."""
+import sys
 import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from jarvis.action_approval import ApprovalDenied, OneTimeActionApprovals
 
