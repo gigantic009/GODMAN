@@ -57,11 +57,25 @@ class AuditLog:
         conn.execute("PRAGMA journal_mode=WAL")
         return conn
 
+    @staticmethod
+    def _bounded_audit_text(value: str, *, field: str, max_length: int, required: bool = True) -> str:
+        if not isinstance(value, str):
+            raise TypeError(f"{field} must be text")
+        if required and not value.strip():
+            raise ValueError(f"{field} must not be empty")
+        # Prevent control characters from forging records in downstream text exports.
+        value = value.replace("\\", "\\\\").replace("\r", "\\r").replace("\\n", "\\\\n").replace("\\t", "\\\\t").replace("\\x00", "\\\\0")
+        return value[:max_length]
+
     def record(self, tool_name: str, risk: str, outcome: str, details: str = "") -> None:
+        tool_name = self._bounded_audit_text(tool_name, field="tool_name", max_length=128)
+        risk = self._bounded_audit_text(risk, field="risk", max_length=32)
+        outcome = self._bounded_audit_text(outcome, field="outcome", max_length=64)
+        details = self._bounded_audit_text(details, field="details", max_length=2000, required=False)
         with self._connect() as conn:
             conn.execute(
                 "INSERT INTO tool_audit(created_at, tool_name, risk, outcome, details) VALUES (?, ?, ?, ?, ?)",
-                (datetime.now(timezone.utc).isoformat(), tool_name, risk, outcome, details[:2000]),
+                (datetime.now(timezone.utc).isoformat(), tool_name, risk, outcome, details),
             )
 
     def recent(self, limit: int = 20) -> list[dict[str, Any]]:
