@@ -75,7 +75,9 @@ class SecurityPolicy:
             snapshot = json.loads(encoded)
         except (TypeError, ValueError, RecursionError, UnicodeEncodeError) as exc:
             raise ValueError("Tool arguments must be bounded, valid JSON data") from exc
-        return tool_name.strip(), snapshot, risk
+        if tool_name != tool_name.strip():
+            raise ValueError("Tool name must not contain leading or trailing whitespace")
+        return tool_name, snapshot, risk
 
     def authorize(self, tool_name: str, arguments: dict[str, Any], *, risk: str) -> None:
         name, snapshot, validated_risk = self._validated_snapshot(tool_name, arguments, risk)
