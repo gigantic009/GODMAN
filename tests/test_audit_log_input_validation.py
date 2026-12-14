@@ -16,9 +16,9 @@ class AuditLogInputTests(unittest.TestCase):
 
     def test_control_characters_are_escaped_before_storage(self):
         self.log.record("tool\nFORGED", "read", "ok", "line1\r\nline2\tend\x00")
-        row = self.log.recent(1)[0]
-        self.assertNotIn("\\n", row["tool_name"])
-        self.assertEqual(row["tool_name"], "tool\\\\nFORGED")
+        self.assertNotIn("\n", row["tool_name"])
+        self.assertEqual(row["tool_name"], "tool\\nFORGED")
+        self.assertEqual(row["details"], "line1\\r\\nline2\\tend\\0")
         self.assertEqual(row["details"], "line1\\\\r\\\\nline2\\\\tend\\\\0")
 
     def test_non_text_fields_are_rejected(self):
