@@ -75,6 +75,31 @@ class ApprovalTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 OneTimeActionApprovals(lambda _: True, ttl_seconds=ttl)
 
+    def test_pending_grant_capacity(self):
+        bounded = OneTimeActionApprovals(lambda _: True, max_pending_grants=1,
+                                         clock=lambda: self.now[0])
+        bounded.request(**self.action)
+        with self.assertRaises(ApprovalDenied):
+            bounded.request(**self.action)
+
+    def test_expired_grants_reclaimed_for_capacity(self):
+        bounded = OneTimeActionApprovals(lambda _: True, ttl_seconds=1,
+                                         max_pending_grants=1, clock=lambda: self.now[0])
+        bounded.request(**self.action)
+        self.now[0] += 2
+        bounded.request(**self.action)
+
+    def test_invalid_token_type_denied(self):
+        grant = self.request()
+        with self.assertRaises(ApprovalDenied):
+            self.approvals.consume([], **self.action)
+        self.approvals.consume(grant.token, **self.action)
+
+    def test_pending_grant_limit_validation(self):
+        for limit in (0, 100001, True, 1.5):
+            with self.assertRaises(ValueError):
+                OneTimeActionApprovals(lambda _: True, max_pending_grants=limit)
+
 
 if __name__ == "__main__":
     unittest.main()
