@@ -76,7 +76,7 @@ class ToolRegistry:
                 "type": "function",
                 "name": tool.name,
                 "description": f"{tool.description} Risk level: {tool.risk}.",
-                "parameters": tool.parameters,
+                "parameters": copy.deepcopy(tool.parameters),
                 "strict": True,
             }
             for tool in self._tools.values()
