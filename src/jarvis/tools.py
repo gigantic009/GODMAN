@@ -1,6 +1,9 @@
 """Explicit, allow-listed local tools. No arbitrary shell execution exists here."""
 from __future__ import annotations
 
+import copy
+import hashlib
+import json
 import platform
 import shutil
 import subprocess
@@ -33,11 +36,34 @@ class ToolRegistry:
         self.policy = policy
         self.audit = audit
         self._tools: dict[str, Tool] = {}
+        self._fingerprints: dict[str, str] = {}
+
+    @staticmethod
+    def _fingerprint(tool: Tool) -> str:
+        """Hash the complete model-visible definition, not only its description."""
+        definition = {
+            "name": tool.name,
+            "description": tool.description,
+            "risk": tool.risk,
+            "parameters": copy.deepcopy(tool.parameters),
+            "strict": True,
+        }
+        encoded = json.dumps(definition, sort_keys=True, separators=(",", ":"),
+                             ensure_ascii=False, allow_nan=False).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest()
+
+    def _assert_definition_integrity(self, tool: Tool) -> None:
+        expected = self._fingerprints.get(tool.name)
+        if expected is None or self._fingerprint(tool) != expected:
+            raise PermissionError(f"Registered tool definition changed after approval setup: {tool.name}")
 
     def register(self, tool: Tool) -> None:
         if tool.name in self._tools:
             raise ValueError(f"Tool already registered: {tool.name}")
-        self._tools[tool.name] = tool
+        stored = Tool(tool.name, tool.description, tool.risk, tool.handler,
+                      copy.deepcopy(tool.parameters))
+        self._tools[tool.name] = stored
+        self._fingerprints[tool.name] = self._fingerprint(stored)
 
     def describe(self) -> list[dict[str, str]]:
         return [{"name": t.name, "description": t.description, "risk": t.risk}
@@ -50,7 +76,7 @@ class ToolRegistry:
                 "type": "function",
                 "name": tool.name,
                 "description": f"{tool.description} Risk level: {tool.risk}.",
-                "parameters": tool.parameters,
+                "parameters": copy.deepcopy(tool.parameters),
                 "strict": True,
             }
             for tool in self._tools.values()
@@ -62,6 +88,7 @@ class ToolRegistry:
         args = arguments or {}
         tool = self._tools[name]
         try:
+            self._assert_definition_integrity(tool)
             self.policy.authorize(name, args, risk=tool.risk)
             result = tool.handler(**args)
             self.audit.record(name, tool.risk, "success", "Completed")
