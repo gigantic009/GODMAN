@@ -61,6 +61,32 @@ class SecurityPolicyEnvelopeTests(unittest.TestCase):
             )
         self.assertEqual(called, [])
 
+    def test_oversized_string_rejected_before_serialization(self):
+        called = []
+        payload = "x" * (SecurityPolicy.MAX_STRING_CHARS + 1)
+        with self.assertRaises(ValueError):
+            SecurityPolicy(lambda *_: called.append(True)).authorize(
+                "tool", {"payload": payload}, risk="write"
+            )
+        self.assertEqual(called, [])
+
+    def test_oversized_key_rejected(self):
+        called = []
+        key = "k" * (SecurityPolicy.MAX_KEY_CHARS + 1)
+        with self.assertRaises(ValueError):
+            SecurityPolicy(lambda *_: called.append(True)).authorize(
+                "tool", {key: "value"}, risk="write"
+            )
+        self.assertEqual(called, [])
+
+    def test_lone_surrogate_rejected_before_serialization(self):
+        called = []
+        with self.assertRaises(ValueError):
+            SecurityPolicy(lambda *_: called.append(True)).authorize(
+                "tool", {"payload": "\\ud800"}, risk="write"
+            )
+        self.assertEqual(called, [])
+
     def test_denial_raises(self):
         with self.assertRaises(ApprovalRequired):
             SecurityPolicy(lambda *_: False).authorize("tool", {}, risk="system")
