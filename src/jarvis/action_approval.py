@@ -31,14 +31,19 @@ class OneTimeActionApprovals:
     """Bind a short-lived grant to actor/tool/target/args/risk/policy version."""
 
     def __init__(self, confirm: Callable[[dict[str, Any]], bool], *, ttl_seconds: float = 60.0,
-                 clock: Callable[[], float] = time.monotonic):
+                 clock: Callable[[], float] = time.monotonic, max_pending_grants: int = 10000):
         if not callable(confirm):
             raise TypeError("confirm must be callable")
         if not math.isfinite(ttl_seconds) or not 1 <= ttl_seconds <= 300:
             raise ValueError("ttl_seconds must be between 1 and 300")
+        if isinstance(max_pending_grants, bool) or not isinstance(max_pending_grants, int) or not 1 <= max_pending_grants <= 100000:
+            raise ValueError("max_pending_grants must be an integer between 1 and 100000")
+        if not callable(clock):
+            raise TypeError("clock must be callable")
         self._confirm = confirm
         self._ttl = ttl_seconds
         self._clock = clock
+        self._max_pending_grants = max_pending_grants
         self._grants: dict[str, tuple[str, float]] = {}
         self._lock = threading.Lock()
 
@@ -76,11 +81,18 @@ class OneTimeActionApprovals:
         expiry = self._clock() + self._ttl
         token = secrets.token_urlsafe(32)
         with self._lock:
+            now = self._clock()
+            # Expired grants are reclaimed before capacity is evaluated.
+            self._grants = {key: value for key, value in self._grants.items() if value[1] > now}
+            if len(self._grants) >= self._max_pending_grants:
+                raise ApprovalDenied("pending approval capacity reached")
             self._grants[token] = (digest, expiry)
         return ApprovalGrant(token=token, action_digest=digest, expires_at=expiry)
 
     def consume(self, token: str, *, actor: str, tool: str, target: str,
                 arguments: dict[str, Any], risk: str, policy_version: str) -> None:
+        if not isinstance(token, str) or not token:
+            raise ApprovalDenied("invalid approval token")
         # Atomically remove first: every token is single-use, including failed attempts.
         with self._lock:
             grant = self._grants.pop(token, None)
