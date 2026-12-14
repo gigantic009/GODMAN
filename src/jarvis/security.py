@@ -37,6 +37,11 @@ class SecurityPolicy:
 class AuditLog:
     """SQLite-backed audit log. Arguments are redacted by callers before logging."""
 
+    MAX_TOOL_NAME = 128
+    MAX_RISK = 32
+    MAX_OUTCOME = 64
+    MAX_DETAILS = 2000
+
     def __init__(self, db_path: str | Path):
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -57,11 +62,28 @@ class AuditLog:
         conn.execute("PRAGMA journal_mode=WAL")
         return conn
 
+    @staticmethod
+    def _require_bounded_text(name: str, value: str, maximum: int) -> None:
+        if not isinstance(value, str):
+            raise ValueError(f"{name} must be text")
+        if not value or len(value) > maximum:
+            raise ValueError(f"{name} must contain 1 to {maximum} characters")
+        if "\x00" in value:
+            raise ValueError(f"{name} must not contain NUL")
+
     def record(self, tool_name: str, risk: str, outcome: str, details: str = "") -> None:
+        self._require_bounded_text("tool_name", tool_name, self.MAX_TOOL_NAME)
+        self._require_bounded_text("risk", risk, self.MAX_RISK)
+        self._require_bounded_text("outcome", outcome, self.MAX_OUTCOME)
+        if not isinstance(details, str):
+            raise ValueError("details must be text")
+        if "\x00" in details:
+            raise ValueError("details must not contain NUL")
+        details = details[: self.MAX_DETAILS]
         with self._connect() as conn:
             conn.execute(
                 "INSERT INTO tool_audit(created_at, tool_name, risk, outcome, details) VALUES (?, ?, ?, ?, ?)",
-                (datetime.now(timezone.utc).isoformat(), tool_name, risk, outcome, details[:2000]),
+                (datetime.now(timezone.utc).isoformat(), tool_name, risk, outcome, details),
             )
 
     def recent(self, limit: int = 20) -> list[dict[str, Any]]:
