@@ -15,6 +15,8 @@ class ApprovalRequired(PermissionError):
 class SecurityPolicy:
     """Small explicit policy; never infer permission from an LLM request."""
 
+    VALID_RISKS = frozenset({"read", "write", "external", "system"})
+
     def __init__(self, approval_callback=None):
         self.approval_callback = approval_callback or self._console_approval
 
@@ -26,10 +28,18 @@ class SecurityPolicy:
         return answer == "YES"
 
     def authorize(self, tool_name: str, arguments: dict[str, Any], *, risk: str) -> None:
+        # Validate the full authorization envelope before any low-risk fast path.
+        # Unknown classifications must never inherit read-only privileges.
+        if not isinstance(tool_name, str) or not tool_name or tool_name != tool_name.strip():
+            raise ValueError("Invalid tool identifier.")
+        if risk not in self.VALID_RISKS:
+            raise ValueError(f"Unknown risk class: {risk}")
+        if not isinstance(arguments, dict):
+            raise TypeError("Tool arguments must be a JSON object (dictionary).")
+        if any(not isinstance(key, str) for key in arguments):
+            raise ValueError("Tool argument keys must be strings.")
         if risk == "read":
             return
-        if risk not in {"write", "external", "system"}:
-            raise ValueError(f"Unknown risk class: {risk}")
         if not self.approval_callback(tool_name, arguments):
             raise ApprovalRequired(f"User declined action: {tool_name}")
 
