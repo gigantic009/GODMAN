@@ -68,3 +68,8 @@ Observation fields map to the `Evidence` dataclass: `finding_type`, `asset`, `ob
 Correlation clusters are deterministic heuristic leads, not threat verdicts. Triage scores are prioritization aids, not CVSS scores or proof of exploitability. A caller-supplied `verified` flag is not cryptographically authenticated. Review original evidence, asset context, timestamps, and suggested playbooks before making response decisions.
 
 This CLI is an offline composition layer, not a live collector, EDR, case-management system, or autonomous remediation agent.
+
+
+## Input provenance digest
+
+The JSON report includes `input_provenance` with the SHA-256 digest and byte length of the exact UTF-8 input file read by the CLI, plus the trust label `caller_supplied_unverified_bytes`. This lets an analyst later check whether a case file's bytes match those used to generate a report. A hash alone does **not** prove who created the file, when it was collected, whether evidence is genuine, or whether the report itself was altered. For stronger chain-of-custody, preserve the original file and report in a protected store and use an independently controlled signature or evidence system.
