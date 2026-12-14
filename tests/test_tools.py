@@ -29,6 +29,21 @@ class ToolTests(unittest.TestCase):
             registry.execute("write")
         self.assertEqual(self.audit.recent()[0]["outcome"], "denied")
 
+    def test_read_risk_still_validates_argument_object(self):
+        policy = SecurityPolicy(lambda *_: False)
+        with self.assertRaises(TypeError):
+            policy.authorize("read_tool", [], risk="read")
+
+    def test_unknown_risk_cannot_use_read_fast_path(self):
+        policy = SecurityPolicy(lambda *_: False)
+        with self.assertRaises(ValueError):
+            policy.authorize("read_tool", {}, risk="read\n")
+
+    def test_non_string_argument_keys_rejected_before_read_fast_path(self):
+        policy = SecurityPolicy(lambda *_: False)
+        with self.assertRaises(ValueError):
+            policy.authorize("read_tool", {1: "bad key"}, risk="read")
+
     def test_workspace_path_traversal_is_rejected(self):
         with self.assertRaises(ValueError):
             list_workspace_files(str(self.root), "../")
