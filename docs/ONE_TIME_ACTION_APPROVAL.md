@@ -11,6 +11,10 @@ does not itself authenticate the human owner.
 - Grants expire after a configurable 1–300 second interval (default 60 seconds).
 - Consumption is atomic under a lock and removes the token before checking the request.
   A mismatched attempt burns the token; reuse and concurrent double-consumption fail.
+- Pending grants are capped (default 10,000; configurable up to 100,000); expired grants
+  are reclaimed when new grants are requested. Capacity exhaustion denies new approvals.
+- Token input is type-checked; malformed token types fail closed instead of raising an
+  incidental dictionary-key error.
 - Non-JSON values, non-finite numbers, representation-changing serialization, and
   envelopes above 64 KiB are rejected.
 - No action executes in this module. Integrators must consume immediately before
