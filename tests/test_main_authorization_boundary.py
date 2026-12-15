@@ -30,7 +30,29 @@ class AuthorizationBoundaryTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             SecurityPolicy(False)
 
-    def test_registry_rejects_unknown_risk(self):
+    def test_registry_rejects_non_tool_registration(self):
+        registry = ToolRegistry(SecurityPolicy(lambda *_: True), self.audit)
+        with self.assertRaises(TypeError):
+            registry.register({"name": "tool"})
+
+    def test_registry_rejects_empty_description(self):
+        registry = ToolRegistry(SecurityPolicy(lambda *_: True), self.audit)
+        with self.assertRaises(ValueError):
+            registry.register(Tool("tool", " ", "read", lambda: None))
+
+    def test_registry_rejects_malformed_schema_required_field(self):
+        registry = ToolRegistry(SecurityPolicy(lambda *_: True), self.audit)
+        bad_schema = {"type": "object", "properties": {"path": {"type": "string"}}, "required": "path"}
+        with self.assertRaises(ValueError):
+            registry.register(Tool("tool", "test", "read", lambda path: None, bad_schema))
+
+    def test_registry_rejects_required_name_missing_from_properties(self):
+        registry = ToolRegistry(SecurityPolicy(lambda *_: True), self.audit)
+        bad_schema = {"type": "object", "properties": {}, "required": ["path"]}
+        with self.assertRaises(ValueError):
+            registry.register(Tool("tool", "test", "read", lambda path: None, bad_schema))
+
+    def test_unknown_risk_tool_registration_is_rejected(self):
         registry = ToolRegistry(SecurityPolicy(lambda *_: True), self.audit)
         with self.assertRaises(ValueError):
             registry.register(Tool("tool", "test", "unknown", lambda: None))
