@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from .security import ApprovalRequired, AuditLog, SecurityPolicy
+from .security import ApprovalRequired, AuditLog, SecurityPolicy, validate_tool_envelope
 from .cybersecurity import analyze_security_log, inspect_file_static, sha256_workspace_file
 from .markets import market_snapshot, detect_price_events
 from .security_posture import collect_windows_security_posture
@@ -35,6 +35,13 @@ class ToolRegistry:
         self._tools: dict[str, Tool] = {}
 
     def register(self, tool: Tool) -> None:
+        if not isinstance(tool, Tool):
+            raise TypeError("Registry accepts Tool instances only.")
+        validate_tool_envelope(tool.name, {}, tool.risk)
+        if not callable(tool.handler):
+            raise TypeError("Tool handler must be callable.")
+        if not isinstance(tool.parameters, dict):
+            raise TypeError("Tool parameters must be a dictionary schema.")
         if tool.name in self._tools:
             raise ValueError(f"Tool already registered: {tool.name}")
         self._tools[tool.name] = tool
@@ -57,10 +64,11 @@ class ToolRegistry:
         ]
 
     def execute(self, name: str, arguments: dict[str, Any] | None = None) -> Any:
-        if name not in self._tools:
+        if not isinstance(name, str) or name not in self._tools:
             raise KeyError(f"Tool is not allow-listed: {name}")
-        args = arguments or {}
+        args = {} if arguments is None else arguments
         tool = self._tools[name]
+        validate_tool_envelope(name, args, tool.risk)
         try:
             self.policy.authorize(name, args, risk=tool.risk)
             result = tool.handler(**args)
