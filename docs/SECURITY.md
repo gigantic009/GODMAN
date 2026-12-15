@@ -8,13 +8,18 @@
 - File creation refuses to overwrite existing files.
 - App launching is an enum allow-list (Notepad, Calculator, Paint, VS Code).
 - Write/system actions require explicit interactive approval.
-- Audit records contain tool name, risk, outcome, timestamp, and a short non-secret detail.
-- API credentials are read from `.env`, which is ignored by Git.
+- Audit records contain tool name, risk, outcome, timestamp, and bounded details.
+- Audit detail text is scrubbed for common key/value credentials, Bearer tokens, and OpenAI-style sk- keys before persistence.
+- API credentials are read from .env, which is ignored by Git.
 - Retrieved file contents and model/tool outputs are treated as untrusted data.
+
+## Audit redaction caveat
+
+The audit scrubber is best-effort pattern matching over free-form text. It cannot guarantee detection of every secret format, encoded value, split token, or sensitive personal data. Prefer structured, allow-listed event fields and never pass full tool arguments or raw credentials into audit details. Redaction does not retroactively scrub existing database records. Protect the local audit database with normal OS access controls and apply a retention policy before production use.
 
 ## Approval semantics
 
-For a write or system action, GODMAN displays the requested tool and arguments. The user must type exactly `YES`. Any other answer denies the operation. Do not approve an action you do not understand.
+For a write or system action, GODMAN displays the requested tool and arguments. The user must type exactly YES. Any other answer denies the operation. Do not approve an action you do not understand.
 
 ## Current limitations
 
