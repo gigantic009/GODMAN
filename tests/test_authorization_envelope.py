@@ -1,6 +1,9 @@
 import sys
 import tempfile
 import unittest
+import io
+from contextlib import redirect_stdout
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -61,5 +64,11 @@ class AuthorizationEnvelopeTests(unittest.TestCase):
         self.assertEqual(registry.execute("read", None), "ok")
 
 
-if __name__ == "__main__":
+    def test_console_approval_prompt_starts_with_newline(self):
+        output = io.StringIO()
+        with patch("builtins.input", return_value="YES"), redirect_stdout(output):
+            approved = SecurityPolicy()._console_approval("write_file", {})
+        self.assertTrue(approved)
+        self.assertTrue(output.getvalue().startswith("\nGODMAN wants to run: write_file"))
+
     unittest.main()
