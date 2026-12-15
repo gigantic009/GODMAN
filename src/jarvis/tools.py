@@ -1,6 +1,7 @@
 """Explicit, allow-listed local tools. No arbitrary shell execution exists here."""
 from __future__ import annotations
 
+import os
 import platform
 import shutil
 import subprocess
@@ -113,16 +114,26 @@ def read_workspace_file(workspace: str, relative_path: str, max_chars: int = 120
 
 
 def create_workspace_file(workspace: str, relative_path: str, content: str) -> str:
+    """Create a new workspace file without a check-then-write overwrite race."""
+    if not isinstance(content, str):
+        raise TypeError("File content must be text.")
+    if len(content) > 200_000:
+        raise ValueError("Content exceeds the 200 KB write limit.")
+
     root = Path(workspace).expanduser().resolve()
     target = (root / relative_path).resolve()
     if target != root and root not in target.parents:
         raise ValueError("Path escapes the configured workspace.")
-    if target.exists():
-        raise FileExistsError("Refusing to overwrite an existing file.")
-    if len(content) > 200_000:
-        raise ValueError("Content exceeds the 200 KB write limit.")
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(content, encoding="utf-8")
+
+    # O_EXCL makes the existence check and creation one OS operation: an
+    # existing file cannot be overwritten by a concurrent creator.
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    flags |= getattr(os, "O_BINARY", 0)
+    flags |= getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(target, flags, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8", newline="") as stream:
+        stream.write(content)
     return str(target)
 
 
