@@ -33,3 +33,10 @@ tests. Windows integration tests still need to run on a disposable Windows VM.
 Do not describe owner trust as implemented until protected first-run enrollment,
 owner-only recovery, runtime enforcement at every privileged boundary, tamper
 resistance, and Windows integration/abuse tests are completed.
+
+
+## Windows API pointer-width hardening follow-up
+The Windows API calls now declare explicit `ctypes` argument and return types. This avoids
+ctypes' default `c_int` return handling for pointer-sized handles on 64-bit Windows.
+This source correction still requires execution on supported Windows runners/VMs; injected
+SID unit tests do not exercise token acquisition, native structure layout, or handle cleanup.
