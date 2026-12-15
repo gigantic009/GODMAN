@@ -5,7 +5,7 @@ import json
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 
 class ApprovalRequired(PermissionError):
@@ -15,8 +15,14 @@ class ApprovalRequired(PermissionError):
 class SecurityPolicy:
     """Small explicit policy; never infer permission from an LLM request."""
 
-    def __init__(self, approval_callback=None):
-        self.approval_callback = approval_callback or self._console_approval
+    _ALLOWED_RISKS = frozenset({"read", "write", "external", "system"})
+
+    def __init__(self, approval_callback: Callable[[str, dict[str, Any]], bool] | None = None):
+        if approval_callback is not None and not callable(approval_callback):
+            raise TypeError("approval_callback must be callable")
+        self.approval_callback = (
+            self._console_approval if approval_callback is None else approval_callback
+        )
 
     @staticmethod
     def _console_approval(tool_name: str, arguments: dict[str, Any]) -> bool:
@@ -25,11 +31,22 @@ class SecurityPolicy:
         answer = input("Approve this action? Type YES: ").strip()
         return answer == "YES"
 
+    @classmethod
+    def _validate_envelope(cls, tool_name: str, arguments: dict[str, Any], risk: str) -> None:
+        """Reject malformed policy inputs before any risk-based fast path."""
+        if not isinstance(tool_name, str) or not tool_name or tool_name.strip() != tool_name:
+            raise ValueError("Invalid tool identifier")
+        if not isinstance(risk, str) or risk not in cls._ALLOWED_RISKS:
+            raise ValueError(f"Unknown risk class: {risk}")
+        if not isinstance(arguments, dict):
+            raise TypeError("Tool arguments must be a dictionary")
+        if any(not isinstance(key, str) for key in arguments):
+            raise TypeError("Tool argument keys must be strings")
+
     def authorize(self, tool_name: str, arguments: dict[str, Any], *, risk: str) -> None:
+        self._validate_envelope(tool_name, arguments, risk)
         if risk == "read":
             return
-        if risk not in {"write", "external", "system"}:
-            raise ValueError(f"Unknown risk class: {risk}")
         if not self.approval_callback(tool_name, arguments):
             raise ApprovalRequired(f"User declined action: {tool_name}")
 
