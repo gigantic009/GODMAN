@@ -1,10 +1,10 @@
+import io
 import sys
 import tempfile
 import unittest
-import io
 from contextlib import redirect_stdout
-from unittest.mock import patch
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from jarvis.security import SecurityPolicy, AuditLog
@@ -71,4 +71,6 @@ class AuthorizationEnvelopeTests(unittest.TestCase):
         self.assertTrue(approved)
         self.assertTrue(output.getvalue().startswith("\nGODMAN wants to run: write_file"))
 
+
+if __name__ == "__main__":
     unittest.main()
