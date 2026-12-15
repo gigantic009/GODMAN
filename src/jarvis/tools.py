@@ -35,6 +35,10 @@ class ToolRegistry:
         self._tools: dict[str, Tool] = {}
 
     def register(self, tool: Tool) -> None:
+        if not isinstance(tool, Tool):
+            raise TypeError("Registry entries must be Tool instances")
+        if not isinstance(tool.description, str) or not tool.description.strip():
+            raise ValueError("Tool description must be a nonempty string")
         if not isinstance(tool.name, str) or not tool.name or tool.name.strip() != tool.name:
             raise ValueError("Invalid tool name")
         if tool.risk not in {"read", "write", "external", "system"}:
@@ -43,6 +47,17 @@ class ToolRegistry:
             raise TypeError("Tool handler must be callable")
         if not isinstance(tool.parameters, dict) or tool.parameters.get("type") != "object":
             raise ValueError("Tool parameters must be an object schema")
+        properties = tool.parameters.get("properties", {})
+        required = tool.parameters.get("required", [])
+        additional_properties = tool.parameters.get("additionalProperties", False)
+        if not isinstance(properties, dict) or any(not isinstance(key, str) for key in properties):
+            raise ValueError("Tool schema properties must be an object with string keys")
+        if not isinstance(required, list) or any(not isinstance(key, str) for key in required):
+            raise ValueError("Tool schema required must be a list of strings")
+        if any(key not in properties for key in required):
+            raise ValueError("Required tool parameters must exist in properties")
+        if not isinstance(additional_properties, bool):
+            raise ValueError("Tool schema additionalProperties must be boolean")
         if tool.name in self._tools:
             raise ValueError(f"Tool already registered: {tool.name}")
         self._tools[tool.name] = tool
