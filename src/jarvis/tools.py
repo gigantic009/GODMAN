@@ -35,6 +35,29 @@ class ToolRegistry:
         self._tools: dict[str, Tool] = {}
 
     def register(self, tool: Tool) -> None:
+        if not isinstance(tool, Tool):
+            raise TypeError("Registry entries must be Tool instances")
+        if not isinstance(tool.description, str) or not tool.description.strip():
+            raise ValueError("Tool description must be a nonempty string")
+        if not isinstance(tool.name, str) or not tool.name or tool.name.strip() != tool.name:
+            raise ValueError("Invalid tool name")
+        if tool.risk not in {"read", "write", "external", "system"}:
+            raise ValueError(f"Unknown risk class: {tool.risk}")
+        if not callable(tool.handler):
+            raise TypeError("Tool handler must be callable")
+        if not isinstance(tool.parameters, dict) or tool.parameters.get("type") != "object":
+            raise ValueError("Tool parameters must be an object schema")
+        properties = tool.parameters.get("properties", {})
+        required = tool.parameters.get("required", [])
+        additional_properties = tool.parameters.get("additionalProperties", False)
+        if not isinstance(properties, dict) or any(not isinstance(key, str) for key in properties):
+            raise ValueError("Tool schema properties must be an object with string keys")
+        if not isinstance(required, list) or any(not isinstance(key, str) for key in required):
+            raise ValueError("Tool schema required must be a list of strings")
+        if any(key not in properties for key in required):
+            raise ValueError("Required tool parameters must exist in properties")
+        if not isinstance(additional_properties, bool):
+            raise ValueError("Tool schema additionalProperties must be boolean")
         if tool.name in self._tools:
             raise ValueError(f"Tool already registered: {tool.name}")
         self._tools[tool.name] = tool
@@ -59,7 +82,12 @@ class ToolRegistry:
     def execute(self, name: str, arguments: dict[str, Any] | None = None) -> Any:
         if name not in self._tools:
             raise KeyError(f"Tool is not allow-listed: {name}")
-        args = arguments or {}
+        if arguments is None:
+            args = {}
+        elif isinstance(arguments, dict) and all(isinstance(key, str) for key in arguments):
+            args = arguments
+        else:
+            raise TypeError("Tool arguments must be a dictionary with string keys")
         tool = self._tools[name]
         try:
             self.policy.authorize(name, args, risk=tool.risk)
