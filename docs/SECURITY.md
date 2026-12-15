@@ -1,29 +1,24 @@
-# GODMAN Security Model
+# Workspace File Creation: No-Overwrite Guarantee
 
-## Current protections
+## Threat addressed
 
-- No unrestricted command execution.
-- Local file access is restricted to the configured workspace.
-- Workspace paths are resolved before access; path traversal is rejected.
-- File creation refuses to overwrite existing files.
-- App launching is an enum allow-list (Notepad, Calculator, Paint, VS Code).
-- Write/system actions require explicit interactive approval.
-- Audit records contain tool name, risk, outcome, timestamp, and a short non-secret detail.
-- API credentials are read from `.env`, which is ignored by Git.
-- Retrieved file contents and model/tool outputs are treated as untrusted data.
+The workspace file-creation helper previously checked whether a target existed and then called `Path.write_text()`. Those are separate filesystem operations. Another process could create the target between the check and write, causing GODMAN to overwrite a file despite its documented create-only contract.
 
-## Approval semantics
+## Change
 
-For a write or system action, GODMAN displays the requested tool and arguments. The user must type exactly `YES`. Any other answer denies the operation. Do not approve an action you do not understand.
+The helper now uses `os.open` with `O_CREAT | O_EXCL | O_WRONLY` after resolving and checking the target path. Exclusive creation asks the operating system to fail if the destination already exists, including a competing file creation between any earlier checks and the open call. `O_NOFOLLOW` is also used where the platform exposes it, and `O_BINARY` is included where needed for Windows.
 
-## Current limitations
+The content type and 200 KB limit are checked before the file is created. Existing content is preserved on an already-existing target.
 
-This is an early personal project, not a hardened security product. The user runs GODMAN under their own Windows account, so Python process permissions still matter. Do not run the application as Administrator. Do not expose its local data directory to untrusted users. Do not add broad shell, credential, browser-profile, or remote-control access without a separate threat review.
+## Tests added
 
-## Incident response
+- Existing file remains byte-for-byte unchanged after a refused overwrite.
+- Non-text content is rejected.
+- Oversized content is rejected before creating a file.
+- A workspace traversal attempt is rejected.
 
-1. Stop GODMAN.
-2. Inspect the audit database.
-3. Review the tool registry and recent changes.
-4. Rotate any API key that may have been exposed.
-5. Remove suspicious files from the configured workspace.
+## Limitations
+
+This narrows the target-file overwrite race; it does not eliminate all filesystem race conditions. Parent-directory components can still be changed concurrently by a process with filesystem access, and path resolution is not a complete defense against a hostile same-user process. Stronger containment would require directory-handle-relative operations and platform-specific safeguards (for example, Windows handle-based path validation / ACLs or POSIX `openat`-style traversal), plus integration testing on supported systems.
+
+This change does not make GODMAN production-hardened or protect a workspace against an attacker who already controls the running user's account.

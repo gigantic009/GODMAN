@@ -39,6 +39,25 @@ class ToolTests(unittest.TestCase):
         create_workspace_file(str(self.root), "notes/one.txt", "hello")
         with self.assertRaises(FileExistsError):
             create_workspace_file(str(self.root), "notes/one.txt", "replace")
+        self.assertEqual((self.root / "notes/one.txt").read_text(), "hello")
+
+    def test_create_file_rejects_non_text_content(self):
+        with self.assertRaises(TypeError):
+            create_workspace_file(str(self.root), "notes/one.txt", b"not text")
+
+    def test_create_file_rejects_oversized_content_before_creating(self):
+        with self.assertRaises(ValueError):
+            create_workspace_file(str(self.root), "notes/one.txt", "x" * 200_001)
+        self.assertFalse((self.root / "notes/one.txt").exists())
+
+    def test_create_file_rejects_workspace_escape(self):
+        outside = self.root.parent / (self.root.name + "-outside.txt")
+        try:
+            with self.assertRaises(ValueError):
+                create_workspace_file(str(self.root), "../" + outside.name, "blocked")
+            self.assertFalse(outside.exists())
+        finally:
+            outside.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
