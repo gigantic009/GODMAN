@@ -5,10 +5,11 @@ This is identity comparison only, not authentication or tamper-proof authorizati
 from __future__ import annotations
 
 import ctypes
+import os
 import re
 from ctypes import wintypes
 
-_SID_PATTERN = re.compile(r"^S-1-(?:\d+-){1,14}\d+$", re.IGNORECASE)
+_SID_PATTERN = re.compile(r"^S-1-(?:\\d+-){1,14}\\d+$", re.IGNORECASE)
 _TOKEN_QUERY = 0x0008
 _TOKEN_USER = 1
 
@@ -24,12 +25,35 @@ def _validate_sid(value: str) -> str:
 
 
 def current_windows_user_sid() -> str:
-    """Return the current process token's user SID using Windows APIs."""
-    if __import__("os").name != "nt":
+    """Return the current process token's user SID using correctly typed WinAPI calls."""
+    if os.name != "nt":
         raise OSError("Windows user SID lookup is supported only on Windows.")
 
     advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    # ctypes defaults to c_int return values. Explicit prototypes are essential
+    # for pointer-sized HANDLEs on 64-bit Windows and for reliable error checks.
+    kernel32.GetCurrentProcess.argtypes = []
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [wintypes.HLOCAL]
+    kernel32.LocalFree.restype = wintypes.HLOCAL
+
+    advapi32.OpenProcessToken.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)
+    ]
+    advapi32.OpenProcessToken.restype = wintypes.BOOL
+    advapi32.GetTokenInformation.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPVOID,
+        wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)
+    ]
+    advapi32.GetTokenInformation.restype = wintypes.BOOL
+    advapi32.ConvertSidToStringSidW.argtypes = [
+        wintypes.LPVOID, ctypes.POINTER(wintypes.LPWSTR)
+    ]
+    advapi32.ConvertSidToStringSidW.restype = wintypes.BOOL
 
     token = wintypes.HANDLE()
     if not advapi32.OpenProcessToken(
@@ -53,7 +77,7 @@ def current_windows_user_sid() -> str:
         try:
             return _validate_sid(sid_text.value)
         finally:
-            kernel32.LocalFree(ctypes.cast(sid_text, ctypes.c_void_p))
+            kernel32.LocalFree(ctypes.cast(sid_text, wintypes.HLOCAL))
     finally:
         kernel32.CloseHandle(token)
 
