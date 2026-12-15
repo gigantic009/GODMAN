@@ -29,6 +29,24 @@ class ToolTests(unittest.TestCase):
             registry.execute("write")
         self.assertEqual(self.audit.recent()[0]["outcome"], "denied")
 
+    def test_invalid_falsey_arguments_are_rejected(self):
+        registry = ToolRegistry(SecurityPolicy(lambda *_: True), self.audit)
+        registry.register(Tool("read", "test", "read", lambda: "ok"))
+        for value in ([], "", 0, False):
+            with self.subTest(value=value):
+                with self.assertRaises(TypeError):
+                    registry.execute("read", value)
+
+    def test_unknown_risk_is_rejected_before_read_fast_path(self):
+        registry = ToolRegistry(SecurityPolicy(lambda *_: True), self.audit)
+        registry.register(Tool("odd", "test", "unknown", lambda: "ok"))
+        with self.assertRaises(ValueError):
+            registry.execute("odd")
+
+    def test_falsey_approval_callback_is_not_replaced(self):
+        with self.assertRaises(TypeError):
+            SecurityPolicy(approval_callback=False)
+
     def test_workspace_path_traversal_is_rejected(self):
         with self.assertRaises(ValueError):
             list_workspace_files(str(self.root), "../")

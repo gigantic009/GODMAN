@@ -59,7 +59,11 @@ class ToolRegistry:
     def execute(self, name: str, arguments: dict[str, Any] | None = None) -> Any:
         if name not in self._tools:
             raise KeyError(f"Tool is not allow-listed: {name}")
-        args = arguments or {}
+        if arguments is not None and not isinstance(arguments, dict):
+            raise TypeError("Tool arguments must be a dictionary or None")
+        args = {} if arguments is None else arguments
+        if any(not isinstance(key, str) for key in args):
+            raise TypeError("Tool argument keys must be strings")
         tool = self._tools[name]
         try:
             self.policy.authorize(name, args, risk=tool.risk)
