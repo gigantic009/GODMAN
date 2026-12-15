@@ -2,10 +2,29 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+
+# Redact common credential forms from exception/tool details before persistence.
+# This is defense-in-depth, not a substitute for structured, allow-listed audit fields.
+_SECRET_ASSIGNMENT = re.compile(
+    r"(?i)(\b(?:password|passwd|api[_-]?key|secret|token|access[_-]?token|"
+    r"refresh[_-]?token|authorization|credential)\b\s*[:=]\s*)([^\s,;]+)"
+)
+_BEARER = re.compile(r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]+")
+_OPENAI_STYLE_KEY = re.compile(r"\bsk-[A-Za-z0-9_-]{12,}\b")
+
+
+def redact_audit_details(details: Any, max_chars: int = 2000) -> str:
+    """Bound and redact obvious credential patterns in free-form audit details."""
+    text = str(details)[:max_chars]
+    text = _SECRET_ASSIGNMENT.sub(r"\1[REDACTED]", text)
+    text = _BEARER.sub(r"\1[REDACTED]", text)
+    return _OPENAI_STYLE_KEY.sub("[REDACTED_KEY]", text)
 
 
 class ApprovalRequired(PermissionError):
@@ -35,7 +54,7 @@ class SecurityPolicy:
 
 
 class AuditLog:
-    """SQLite-backed audit log. Arguments are redacted by callers before logging."""
+    """SQLite-backed audit log with bounded, best-effort secret redaction."""
 
     def __init__(self, db_path: str | Path):
         self.db_path = Path(db_path)
@@ -58,10 +77,11 @@ class AuditLog:
         return conn
 
     def record(self, tool_name: str, risk: str, outcome: str, details: str = "") -> None:
+        safe_details = redact_audit_details(details)
         with self._connect() as conn:
             conn.execute(
                 "INSERT INTO tool_audit(created_at, tool_name, risk, outcome, details) VALUES (?, ?, ?, ?, ?)",
-                (datetime.now(timezone.utc).isoformat(), tool_name, risk, outcome, details[:2000]),
+                (datetime.now(timezone.utc).isoformat(), tool_name, risk, outcome, safe_details),
             )
 
     def recent(self, limit: int = 20) -> list[dict[str, Any]]:
