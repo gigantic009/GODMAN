@@ -9,7 +9,7 @@ import os
 import re
 from ctypes import wintypes
 
-_SID_PATTERN = re.compile(r"^S-1-(?:\\d+-){1,14}\\d+$", re.IGNORECASE)
+_SID_PATTERN = re.compile(r"^S-1-(?:\d+-){1,14}\d+$", re.IGNORECASE)
 _TOKEN_QUERY = 0x0008
 _TOKEN_USER = 1
 
