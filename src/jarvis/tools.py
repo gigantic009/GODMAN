@@ -19,6 +19,19 @@ from .windows_events import collect_windows_security_events
 from .url_triage import analyze_url_structure
 
 
+class AuditPersistenceError(RuntimeError):
+    """Tool completed, but success audit persistence failed; do not blindly retry."""
+
+    def __init__(self, tool_name: str, result: Any):
+        super().__init__(
+            f"Tool {tool_name!r} completed but its success audit record failed; "
+            "reconcile the action before retrying."
+        )
+        self.tool_name = tool_name
+        self.execution_completed = True
+        self.result = result
+
+
 @dataclass(frozen=True)
 class Tool:
     name: str
@@ -63,15 +76,29 @@ class ToolRegistry:
         tool = self._tools[name]
         try:
             self.policy.authorize(name, args, risk=tool.risk)
-            result = tool.handler(**args)
-            self.audit.record(name, tool.risk, "success", "Completed")
-            return result
         except ApprovalRequired as exc:
-            self.audit.record(name, tool.risk, "denied", str(exc))
+            try:
+                self.audit.record(name, tool.risk, "denied", str(exc))
+            except Exception:
+                # Preserve the authorization denial; audit health must be monitored separately.
+                pass
             raise
+
+        try:
+            result = tool.handler(**args)
         except Exception as exc:
-            self.audit.record(name, tool.risk, "error", type(exc).__name__)
+            try:
+                self.audit.record(name, tool.risk, "error", type(exc).__name__)
+            except Exception:
+                # Do not mask the handler's actual failure with an audit-store failure.
+                pass
             raise
+
+        try:
+            self.audit.record(name, tool.risk, "success", "Completed")
+        except Exception as exc:
+            raise AuditPersistenceError(name, result) from exc
+        return result
 
 
 def system_summary() -> dict[str, str]:

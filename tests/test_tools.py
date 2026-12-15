@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from jarvis.security import ApprovalRequired, AuditLog, SecurityPolicy
-from jarvis.tools import Tool, ToolRegistry, list_workspace_files, read_workspace_file, create_workspace_file
+from jarvis.tools import AuditPersistenceError, Tool, ToolRegistry, list_workspace_files, read_workspace_file, create_workspace_file
 
 
 class ToolTests(unittest.TestCase):
@@ -28,6 +28,22 @@ class ToolTests(unittest.TestCase):
         with self.assertRaises(ApprovalRequired):
             registry.execute("write")
         self.assertEqual(self.audit.recent()[0]["outcome"], "denied")
+
+    def test_successful_action_with_failed_audit_is_not_safe_to_retry(self):
+        class BrokenAudit:
+            def record(self, *args, **kwargs):
+                raise OSError("audit database unavailable")
+
+        calls = []
+        registry = ToolRegistry(SecurityPolicy(lambda *_: True), BrokenAudit())
+        registry.register(Tool("side_effect", "test", "write",
+                               lambda: calls.append("executed") or "done"))
+        with self.assertRaises(AuditPersistenceError) as caught:
+            registry.execute("side_effect")
+        self.assertEqual(calls, ["executed"])
+        self.assertTrue(caught.exception.execution_completed)
+        self.assertEqual(caught.exception.result, "done")
+        self.assertIn("reconcile", str(caught.exception).lower())
 
     def test_workspace_path_traversal_is_rejected(self):
         with self.assertRaises(ValueError):
