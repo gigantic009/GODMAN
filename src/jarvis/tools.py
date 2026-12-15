@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import platform
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass, field
@@ -35,8 +36,16 @@ class ToolRegistry:
         self._tools: dict[str, Tool] = {}
 
     def register(self, tool: Tool) -> None:
+        if not isinstance(tool.name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", tool.name):
+            raise ValueError("Tool name must be a lowercase identifier of at most 64 characters.")
         if tool.name in self._tools:
             raise ValueError(f"Tool already registered: {tool.name}")
+        if tool.risk not in {"read", "write", "external", "system"}:
+            raise ValueError(f"Unknown tool risk class: {tool.risk}")
+        if not callable(tool.handler):
+            raise TypeError("Tool handler must be callable.")
+        if not isinstance(tool.parameters, dict) or tool.parameters.get("type") != "object":
+            raise TypeError("Tool parameters must be an object schema.")
         self._tools[tool.name] = tool
 
     def describe(self) -> list[dict[str, str]]:
@@ -57,9 +66,14 @@ class ToolRegistry:
         ]
 
     def execute(self, name: str, arguments: dict[str, Any] | None = None) -> Any:
-        if name not in self._tools:
+        if not isinstance(name, str) or name not in self._tools:
             raise KeyError(f"Tool is not allow-listed: {name}")
-        args = arguments or {}
+        if arguments is None:
+            args = {}
+        elif isinstance(arguments, dict) and all(isinstance(key, str) for key in arguments):
+            args = arguments
+        else:
+            raise TypeError("Tool arguments must be a dictionary with string keys.")
         tool = self._tools[name]
         try:
             self.policy.authorize(name, args, risk=tool.risk)
