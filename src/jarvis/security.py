@@ -16,7 +16,7 @@ class SecurityPolicy:
     """Small explicit policy; never infer permission from an LLM request."""
 
     def __init__(self, approval_callback=None):
-        self.approval_callback = approval_callback or self._console_approval
+        self.approval_callback = self._console_approval if approval_callback is None else approval_callback
 
     @staticmethod
     def _console_approval(tool_name: str, arguments: dict[str, Any]) -> bool:
@@ -26,10 +26,12 @@ class SecurityPolicy:
         return answer == "YES"
 
     def authorize(self, tool_name: str, arguments: dict[str, Any], *, risk: str) -> None:
+        if risk not in {"read", "write", "external", "system"}:
+            raise ValueError(f"Unknown risk class: {risk}")
+        if not callable(self.approval_callback):
+            raise TypeError("Approval callback must be callable.")
         if risk == "read":
             return
-        if risk not in {"write", "external", "system"}:
-            raise ValueError(f"Unknown risk class: {risk}")
         if not self.approval_callback(tool_name, arguments):
             raise ApprovalRequired(f"User declined action: {tool_name}")
 
