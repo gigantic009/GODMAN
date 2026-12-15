@@ -1,22 +1,23 @@
 """Permission checks and append-only audit events for local tools."""
 from __future__ import annotations
-
 import json
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-
 class ApprovalRequired(PermissionError):
     """Raised when an action needs explicit user approval."""
 
-
 class SecurityPolicy:
     """Small explicit policy; never infer permission from an LLM request."""
+    ALLOWED_RISKS = frozenset({"read", "write", "external", "system"})
 
     def __init__(self, approval_callback=None):
-        self.approval_callback = approval_callback or self._console_approval
+        callback = approval_callback if approval_callback is not None else self._console_approval
+        if not callable(callback):
+            raise TypeError("approval_callback must be callable")
+        self.approval_callback = callback
 
     @staticmethod
     def _console_approval(tool_name: str, arguments: dict[str, Any]) -> bool:
@@ -25,18 +26,27 @@ class SecurityPolicy:
         answer = input("Approve this action? Type YES: ").strip()
         return answer == "YES"
 
+    @classmethod
+    def _validate_envelope(cls, tool_name: str, arguments: dict[str, Any], risk: str) -> None:
+        """Validate the full request before applying any low-risk shortcut."""
+        if not isinstance(tool_name, str) or not tool_name or tool_name != tool_name.strip():
+            raise ValueError("Invalid tool identifier")
+        if not isinstance(arguments, dict):
+            raise TypeError("Tool arguments must be a dictionary")
+        if any(not isinstance(key, str) for key in arguments):
+            raise TypeError("Tool argument keys must be strings")
+        if not isinstance(risk, str) or risk not in cls.ALLOWED_RISKS:
+            raise ValueError(f"Unknown risk class: {risk}")
+
     def authorize(self, tool_name: str, arguments: dict[str, Any], *, risk: str) -> None:
+        self._validate_envelope(tool_name, arguments, risk)
         if risk == "read":
             return
-        if risk not in {"write", "external", "system"}:
-            raise ValueError(f"Unknown risk class: {risk}")
         if not self.approval_callback(tool_name, arguments):
             raise ApprovalRequired(f"User declined action: {tool_name}")
 
-
 class AuditLog:
     """SQLite-backed audit log. Arguments are redacted by callers before logging."""
-
     def __init__(self, db_path: str | Path):
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
