@@ -40,6 +40,28 @@ class ToolTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             create_workspace_file(str(self.root), "notes/one.txt", "replace")
 
+    def test_registry_rejects_unknown_risk_and_non_callable_handler(self):
+        registry = ToolRegistry(SecurityPolicy(lambda *_: True), self.audit)
+        with self.assertRaises(ValueError):
+            registry.register(Tool("bad_risk", "test", "unknown", lambda: None))
+        with self.assertRaises(TypeError):
+            registry.register(Tool("bad_handler", "test", "read", None))
+
+    def test_execution_rejects_falsey_non_dict_arguments(self):
+        registry = ToolRegistry(SecurityPolicy(lambda *_: True), self.audit)
+        registry.register(Tool("safe_read", "test", "read", lambda: "ok"))
+        for malformed in ([], "", 0, False):
+            with self.subTest(arguments=malformed):
+                with self.assertRaises(TypeError):
+                    registry.execute("safe_read", malformed)
+
+    def test_registry_rejects_malformed_tool_name_and_schema(self):
+        registry = ToolRegistry(SecurityPolicy(lambda *_: True), self.audit)
+        with self.assertRaises(ValueError):
+            registry.register(Tool("Bad Name", "test", "read", lambda: None))
+        with self.assertRaises(TypeError):
+            registry.register(Tool("bad_schema", "test", "read", lambda: None, []))
+
 
 if __name__ == "__main__":
     unittest.main()
