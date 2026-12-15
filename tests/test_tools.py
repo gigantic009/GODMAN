@@ -40,6 +40,24 @@ class ToolTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             create_workspace_file(str(self.root), "notes/one.txt", "replace")
 
+    def test_audit_redacts_key_value_secrets(self):
+        self.audit.record("test", "read", "error", 'api_key=supersecret password:"hunter2"')
+        details = self.audit.recent()[0]["details"]
+        self.assertNotIn("supersecret", details)
+        self.assertNotIn("hunter2", details)
+        self.assertIn("[REDACTED]", details)
+
+    def test_audit_redacts_bearer_and_api_key_patterns(self):
+        self.audit.record("test", "read", "error", "Bearer abc.def-token sk-abcdefghijklmnop")
+        details = self.audit.recent()[0]["details"]
+        self.assertNotIn("abc.def-token", details)
+        self.assertNotIn("sk-abcdefghijklmnop", details)
+        self.assertIn("[REDACTED]", details)
+
+    def test_audit_details_are_bounded(self):
+        self.audit.record("test", "read", "error", "x" * 5000)
+        self.assertEqual(len(self.audit.recent()[0]["details"]), 2000)
+
 
 if __name__ == "__main__":
     unittest.main()
