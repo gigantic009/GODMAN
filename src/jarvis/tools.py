@@ -20,11 +20,7 @@ from .url_triage import analyze_url_structure
 
 
 class AuditPersistenceError(RuntimeError):
-    """A tool completed, but its success record could not be persisted.
-
-    Callers must not blindly retry: the underlying side effect may already exist.
-    The result is retained for reconciliation, but is not treated as audited success.
-    """
+    """Tool completed, but success audit persistence failed; do not blindly retry."""
 
     def __init__(self, tool_name: str, result: Any):
         super().__init__(
@@ -84,8 +80,7 @@ class ToolRegistry:
             try:
                 self.audit.record(name, tool.risk, "denied", str(exc))
             except Exception:
-                # Preserve the authorization denial; audit availability is reported
-                # separately by system health/monitoring rather than masking it.
+                # Preserve the authorization denial; audit health must be monitored separately.
                 pass
             raise
 
@@ -95,7 +90,7 @@ class ToolRegistry:
             try:
                 self.audit.record(name, tool.risk, "error", type(exc).__name__)
             except Exception:
-                # Do not replace the handler's actual exception with a logging error.
+                # Do not mask the handler's actual failure with an audit-store failure.
                 pass
             raise
 
@@ -159,8 +154,118 @@ def create_workspace_file(workspace: str, relative_path: str, content: str) -> s
 
 
 def open_allowlisted_app(app_name: str) -> str:
-    commands = {"notepad": ["notepad.exe"], "calculator": ["calc.exe"]}
-    if app_name not in commands:
-        raise ValueError(f"Application is not allow-listed: {app_name}")
-    subprocess.Popen(commands[app_name])
-    return f"Opened {app_name}"
+    commands = {"notepad": ["notepad.exe"], "calculator": ["calc.exe"],
+                "paint": ["mspaint.exe"], "vscode": ["code"]}
+    key = app_name.strip().lower()
+    if key not in commands:
+        raise ValueError(f"App is not allow-listed. Choose: {', '.join(commands)}")
+    if platform.system() != "Windows" and key != "vscode":
+        raise OSError("This app launcher currently supports Windows.")
+    subprocess.Popen(commands[key], shell=False, close_fds=True)
+    return f"Launched {key}."
+
+
+def _object(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
+    return {"type": "object", "properties": properties, "required": required, "additionalProperties": False}
+
+
+def build_default_registry(data_dir: str | Path, workspace: str | Path,
+                           policy: SecurityPolicy | None = None) -> ToolRegistry:
+    audit = AuditLog(Path(data_dir) / "audit.sqlite3")
+    registry = ToolRegistry(policy or SecurityPolicy(), audit)
+    registry.register(Tool("system_summary", "Read basic operating-system and Python information.", "read",
+                           system_summary, _object({}, [])))
+    registry.register(Tool("disk_summary", "Read disk capacity for a path.", "read", disk_summary,
+                           _object({"path": {"type": "string", "description": "Drive or directory path; use the current directory when unsure"}}, ["path"])))
+    registry.register(Tool("list_workspace_files", "List entries inside the configured GODMAN workspace.", "read",
+                           lambda relative_path: list_workspace_files(str(workspace), relative_path),
+                           _object({"relative_path": {"type": "string"}}, ["relative_path"])))
+    registry.register(Tool("read_workspace_file", "Read a UTF-8 file inside the configured GODMAN workspace.", "read",
+                           lambda relative_path: read_workspace_file(str(workspace), relative_path),
+                           _object({"relative_path": {"type": "string"}}, ["relative_path"])))
+    registry.register(Tool("create_workspace_file", "Create a new file inside the workspace; never overwrites. Requires user approval.", "write",
+                           lambda relative_path, content: create_workspace_file(str(workspace), relative_path, content),
+                           _object({"relative_path": {"type": "string"}, "content": {"type": "string"}}, ["relative_path", "content"])))
+    registry.register(Tool("open_app", "Launch an explicitly allow-listed desktop application. Requires user approval.", "system",
+                           open_allowlisted_app,
+                           _object({"app_name": {"type": "string", "enum": ["notepad", "calculator", "paint", "vscode"]},}, ["app_name"])))
+    registry.register(Tool(
+        "analyze_security_log",
+        "Run bounded defensive heuristic triage on a .log, .txt, .jsonl, or .csv file inside the GODMAN workspace. Does not prove compromise.",
+        "read",
+        lambda relative_path: analyze_security_log(workspace, relative_path),
+        _object({"relative_path": {"type": "string"}}, ["relative_path"]),
+    ))
+    registry.register(Tool(
+        "inspect_file_static",
+        "Safely inspect file metadata, magic bytes, SHA-256, and entropy for a file inside the GODMAN workspace. Never executes or uploads the file.",
+        "read",
+        lambda relative_path: inspect_file_static(workspace, relative_path),
+        _object({"relative_path": {"type": "string"}}, ["relative_path"]),
+    ))
+    registry.register(Tool(
+        "sha256_workspace_file",
+        "Calculate a local SHA-256 hash for a file inside the GODMAN workspace without executing or uploading it.",
+        "read",
+        lambda relative_path: sha256_workspace_file(workspace, relative_path),
+        _object({"relative_path": {"type": "string"}}, ["relative_path"]),
+    ))
+
+    registry.register(Tool(
+        "analyze_market_prices",
+        "Calculate descriptive technical indicators and configurable price-move events from user-supplied chronological closing prices. No live quote retrieval or trade execution.",
+        "read",
+        lambda closes, move_threshold: {
+            "snapshot": market_snapshot(closes),
+            "price_events": detect_price_events(closes, move_threshold),
+        },
+        _object({
+            "closes": {"type": "array", "items": {"type": "number"}, "description": "At least 50 chronological closing prices; validated by the tool"},
+            "move_threshold": {"type": "number", "minimum": 0.001, "maximum": 0.99},
+        }, ["closes", "move_threshold"]),
+    ))
+
+    registry.register(Tool(
+        "collect_windows_security_posture",
+        "Read a bounded point-in-time Windows Defender, Firewall, BitLocker, and recent hotfix status snapshot. Read-only; no remediation or network scan.",
+        "read",
+        collect_windows_security_posture,
+        _object({}, []),
+    ))
+
+    registry.register(Tool(
+        "inspect_zip_safety",
+        "Inspect ZIP central-directory metadata for suspicious expansion ratios, nested archives, path traversal names, and symlink entries. Never extracts or executes members.",
+        "read",
+        lambda relative_path: inspect_zip_safety(workspace, relative_path),
+        _object({"relative_path": {"type": "string"}}, ["relative_path"]),
+    ))
+    registry.register(Tool(
+        "inspect_windows_firewall",
+        "Read Windows Firewall profiles and up to 500 enabled inbound allow rules; generate a conservative baseline plan without changing any setting.",
+        "read",
+        inspect_windows_firewall,
+        _object({}, []),
+    ))
+    registry.register(Tool(
+        "collect_windows_security_events",
+        "Collect a bounded, read-only set of local Defender, Security, and System events with message redaction; point-in-time only.",
+        "read",
+        collect_windows_security_events,
+        _object({}, []),
+    ))
+    registry.register(Tool(
+        "analyze_url_structure",
+        "Offline structural phishing-URL triage. Does not visit, resolve, or submit the URL; heuristic only.",
+        "read",
+        analyze_url_structure,
+        _object({"url": {"type": "string", "minLength": 1, "maxLength": 4096}}, ["url"]),
+    ))
+    registry.register(Tool(
+        "scan_workspace_with_defender",
+        "Run an explicitly approved Microsoft Defender custom scan on a file or subfolder inside the configured GODMAN workspace. May take up to 30 minutes; does not guarantee remediation.",
+        "system",
+        lambda relative_path: scan_with_microsoft_defender(workspace, relative_path),
+        _object({"relative_path": {"type": "string", "description": "Existing file or subfolder relative to the configured GODMAN workspace"}}, ["relative_path"]),
+    ))
+    return registry
