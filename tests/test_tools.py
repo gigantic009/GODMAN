@@ -63,5 +63,50 @@ class ToolTests(unittest.TestCase):
             registry.register(Tool("bad_schema", "test", "read", lambda: None, []))
 
 
+    def test_execution_enforces_registered_schema_before_handler(self):
+        approvals = []
+        calls = []
+        registry = ToolRegistry(SecurityPolicy(lambda *args: approvals.append(args) or True), self.audit)
+        schema = {
+            "type": "object",
+            "properties": {
+                "mode": {"type": "string", "enum": ["safe", "strict"]},
+                "count": {"type": "integer", "minimum": 1, "maximum": 5},
+                "labels": {"type": "array", "items": {"type": "string"}, "maxItems": 2},
+            },
+            "required": ["mode", "count"],
+            "additionalProperties": False,
+        }
+        registry.register(Tool("validated_action", "test", "write",
+                               lambda **kwargs: calls.append(kwargs) or "ok", schema))
+
+        self.assertEqual(registry.execute("validated_action", {"mode": "safe", "count": 2}), "ok")
+        self.assertEqual(len(approvals), 1)
+        self.assertEqual(len(calls), 1)
+
+        invalid_arguments = [
+            {"mode": "safe"},  # missing required field
+            {"mode": "safe", "count": "2"},  # wrong nested type
+            {"mode": "unsafe", "count": 2},  # enum violation
+            {"mode": "safe", "count": 6},  # numeric bound
+            {"mode": "safe", "count": 2, "extra": True},  # unknown property
+            {"mode": "safe", "count": 2, "labels": ["a", 3]},  # nested array item
+            {"mode": "safe", "count": 2, "labels": ["a", "b", "c"]},  # array bound
+        ]
+        for arguments in invalid_arguments:
+            with self.subTest(arguments=arguments):
+                with self.assertRaises(ValueError):
+                    registry.execute("validated_action", arguments)
+        self.assertEqual(len(approvals), 1, "invalid arguments must not trigger approval")
+        self.assertEqual(len(calls), 1, "invalid arguments must never reach the handler")
+
+    def test_schema_rejects_unsupported_keywords(self):
+        registry = ToolRegistry(SecurityPolicy(lambda *_: True), self.audit)
+        schema = {"type": "object", "properties": {}, "additionalProperties": False,
+                  "patternProperties": {}}
+        with self.assertRaises(ValueError):
+            registry.register(Tool("unsupported_schema", "test", "read", lambda: None, schema))
+
+
 if __name__ == "__main__":
     unittest.main()
