@@ -99,6 +99,8 @@ class ToolTests(unittest.TestCase):
                     registry.execute("validated_action", arguments)
         self.assertEqual(len(approvals), 1, "invalid arguments must not trigger approval")
         self.assertEqual(len(calls), 1, "invalid arguments must never reach the handler")
+        self.assertEqual(self.audit.recent()[0]["outcome"], "invalid_arguments")
+        self.assertEqual(self.audit.recent()[0]["details"], "ValueError")
 
     def test_schema_rejects_unsupported_keywords(self):
         registry = ToolRegistry(SecurityPolicy(lambda *_: True), self.audit)
