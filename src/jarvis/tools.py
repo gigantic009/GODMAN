@@ -56,6 +56,30 @@ def _validate_schema_definition(schema: Any, path: str = "$") -> None:
             raise ValueError(f"Only additionalProperties=false is supported at {path}.")
         for key, child in properties.items():
             _validate_schema_definition(child, f"{path}.{key}")
+    allowed_by_type = {
+        "object": {"properties", "required", "additionalProperties"},
+        "array": {"items", "minItems", "maxItems"},
+        "string": {"minLength", "maxLength"},
+        "number": {"minimum", "maximum"},
+        "integer": {"minimum", "maximum"},
+        "boolean": set(),
+    }
+    misplaced = (set(schema) - {"type", "enum", "description"}) - allowed_by_type[kind]
+    if misplaced:
+        raise ValueError(f"Keywords {sorted(misplaced)} are not valid for type {kind} at {path}.")
+    if kind == "object":
+        properties = schema.get("properties", {})
+        required = schema.get("required", [])
+        if not isinstance(properties, dict) or not all(isinstance(k, str) for k in properties):
+            raise TypeError(f"Object properties at {path} must be a string-keyed object.")
+        if not isinstance(required, list) or not all(isinstance(k, str) for k in required):
+            raise TypeError(f"Required fields at {path} must be a list of strings.")
+        if not set(required).issubset(properties):
+            raise ValueError(f"Required fields at {path} must exist in properties.")
+        if schema.get("additionalProperties", False) is not False:
+            raise ValueError(f"Only additionalProperties=false is supported at {path}.")
+        for key, child in properties.items():
+            _validate_schema_definition(child, f"{path}.{key}")
     if kind == "array":
         if "items" not in schema:
             raise ValueError(f"Array schema at {path} requires items.")
