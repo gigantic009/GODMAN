@@ -59,6 +59,37 @@ Audit records should be append-only by application convention, bounded, privacy-
 - Repository/workspace instructions and retrieved content are untrusted data and cannot widen permissions.
 - No autonomous policy edits, silent self-updates, remote administration, or execution of suspicious artifacts are introduced by this ADR.
 
+## Runtime resource and supply-chain controls
+
+The Guardian should enforce bounded work independently of model instructions:
+
+- per-tool execution timeout and cancellation semantics;
+- maximum tool calls, chain depth, retries, output bytes, and concurrent operations per task;
+- explicit network egress policy for any future network-capable adapter (deny by default, destination allowlist, DNS/IP revalidation, and redirect limits);
+- bounded queues and back-pressure for telemetry and analysis;
+- rate-limit and circuit-breaker behavior with observable reason codes.
+
+Third-party tools, parsers, intelligence feeds, and future agent skills are supply-chain inputs, not trusted because they are listed in a repository. Pin reviewed dependencies and tool manifests to immutable versions/hashes, verify integrity at load time, inventory external hosts/resources, and require owner-reviewed updates. A matching hash proves unchanged content, not benign content. Parse untrusted manifests without executing package hooks; install or run optional integrations only in an isolated environment with least privilege.
+
+## Adversarial acceptance matrix
+
+Every security-critical change must add or preserve negative tests. At minimum, the Guardian test suite must cover:
+
+| Abuse case | Required assertion |
+|---|---|
+| Prompt-injected tool proposal | Untrusted content cannot change policy, identity, or tool allowlist |
+| Unknown tool or risk | Handler is never called; stable deny reason is recorded |
+| Malformed arguments/schema | Reject before approval or dispatch; no falsey-value coercion |
+| Approval parameter substitution | Changed target/arguments require a new approval |
+| Approval replay/concurrency | Exactly one concurrent consumer succeeds |
+| Expired or stale-policy approval | Reject before dispatch |
+| Approval/audit service outage | Fail closed for protected operations |
+| Audit write after side effect | Report uncertain completion; never blindly retry |
+| Tool-chain/resource exhaustion | Budgets stop work and leave an auditable reason |
+| Manifest or dependency drift | Reject unreviewed content before loading/execution |
+
+Security tests must not be weakened or deleted to obtain a green build. Review test deletions, assertion reductions, and mocks that replace the actual authorization boundary. Keep sanitized abuse fixtures version-controlled; never include real credentials, private evidence, or customer data.
+
 ## Incremental implementation and acceptance
 
 1. Consolidate overlapping registry/policy PRs into one implementation; preserve distinct audit-failure and exclusive-file-creation fixes.
@@ -67,8 +98,9 @@ Audit records should be append-only by application convention, bounded, privacy-
 4. Add actor-bound, exact-action, expiring, atomically consumed approvals; test replay, concurrent consumption, expiry, and parameter substitution.
 5. Add durable intent/outcome handling and fault-injection tests for audit-store failures before and after handler execution.
 6. Integrate protected owner enrollment and prove enforcement at every privileged dispatch path.
-7. Run adversarial tests for malformed schemas, prompt-injected tool proposals, scope substitution, stale policy, audit outage, repeated requests, and handler failure.
-8. Require exact-head CI and disposable Windows VM validation before release claims.
+7. Add bounded execution budgets, cancellation, and safe egress controls before enabling any network-capable tool.
+8. Run adversarial tests for malformed schemas, prompt-injected tool proposals, scope substitution, stale policy, audit outage, repeated requests, and handler failure.
+9. Require exact-head CI and disposable Windows VM validation before release claims.
 
 Do not mark the Guardian boundary production-ready until these gates pass and recovery behavior is demonstrated.
 
@@ -78,4 +110,4 @@ Do not mark the Guardian boundary production-ready until these gates pass and re
 - OWASP Agent Control Standard: https://owasp-genai-acs.org/docs/acs/
 - OWASP Guardian concepts: https://owasp-genai-acs.org/docs/concepts/agents/
 
-This ADR is an architectural proposal. It does not claim that the Guardian, authenticated owner enrollment, atomic approvals, durable intent, or tamper-evident audit are implemented.
+This ADR is an architectural proposal. It does not claim that the Guardian, authenticated owner enrollment, atomic approvals, durable intent, resource budgets, egress enforcement, or tamper-evident audit are implemented.
