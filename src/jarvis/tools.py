@@ -29,6 +29,82 @@ class Tool:
     parameters: dict[str, Any] = field(default_factory=lambda: {"type": "object", "properties": {}, "additionalProperties": False})
 
 
+def _validate_schema_definition(schema: Any, path: str = "$") -> None:
+    """Validate the deliberately supported JSON Schema subset used by local tools."""
+    if not isinstance(schema, dict):
+        raise TypeError(f"Schema at {path} must be an object.")
+    allowed = {"type", "properties", "required", "additionalProperties", "items",
+               "enum", "minimum", "maximum", "minLength", "maxLength",
+               "minItems", "maxItems", "description"}
+    unknown = set(schema) - allowed
+    if unknown:
+        raise ValueError(f"Unsupported schema keywords at {path}: {sorted(unknown)}")
+    kind = schema.get("type")
+    if kind not in {"object", "string", "number", "integer", "boolean", "array"}:
+        raise ValueError(f"Unsupported or missing schema type at {path}.")
+    if kind == "object":
+        properties = schema.get("properties", {})
+        required = schema.get("required", [])
+        if not isinstance(properties, dict) or not all(isinstance(k, str) for k in properties):
+            raise TypeError(f"Object properties at {path} must be a string-keyed object.")
+        if not isinstance(required, list) or not all(isinstance(k, str) for k in required):
+            raise TypeError(f"Required fields at {path} must be a list of strings.")
+        if not set(required).issubset(properties):
+            raise ValueError(f"Required fields at {path} must exist in properties.")
+        if schema.get("additionalProperties", False) is not False:
+            raise ValueError(f"Only additionalProperties=false is supported at {path}.")
+        for key, child in properties.items():
+            _validate_schema_definition(child, f"{path}.{key}")
+    if kind == "array":
+        if "items" not in schema:
+            raise ValueError(f"Array schema at {path} requires items.")
+        _validate_schema_definition(schema["items"], f"{path}[]")
+    if "enum" in schema and (not isinstance(schema["enum"], list) or not schema["enum"]):
+        raise TypeError(f"Enum at {path} must be a non-empty list.")
+    for bound in ("minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems"):
+        if bound in schema and (isinstance(schema[bound], bool) or not isinstance(schema[bound], (int, float))):
+            raise TypeError(f"{bound} at {path} must be numeric.")
+
+
+def _validate_value(schema: dict[str, Any], value: Any, path: str = "$") -> None:
+    """Reject arguments outside the registered schema before approval or dispatch."""
+    kind = schema["type"]
+    valid = {
+        "object": isinstance(value, dict),
+        "string": isinstance(value, str),
+        "number": isinstance(value, (int, float)) and not isinstance(value, bool),
+        "integer": isinstance(value, int) and not isinstance(value, bool),
+        "boolean": isinstance(value, bool),
+        "array": isinstance(value, list),
+    }[kind]
+    if not valid:
+        raise ValueError(f"{path} must be {kind}.")
+    if "enum" in schema and value not in schema["enum"]:
+        raise ValueError(f"{path} is not an allowed value.")
+    if kind == "object":
+        properties = schema.get("properties", {})
+        missing = set(schema.get("required", [])) - value.keys()
+        extra = value.keys() - properties.keys()
+        if missing:
+            raise ValueError(f"{path} is missing required fields: {sorted(missing)}")
+        if extra and schema.get("additionalProperties", False) is False:
+            raise ValueError(f"{path} contains unexpected fields: {sorted(extra)}")
+        for key, item in value.items():
+            if key in properties:
+                _validate_value(properties[key], item, f"{path}.{key}")
+    elif kind == "array":
+        if len(value) < schema.get("minItems", 0) or len(value) > schema.get("maxItems", float("inf")):
+            raise ValueError(f"{path} has an invalid number of items.")
+        for index, item in enumerate(value):
+            _validate_value(schema["items"], item, f"{path}[{index}]")
+    elif kind == "string":
+        if len(value) < schema.get("minLength", 0) or len(value) > schema.get("maxLength", float("inf")):
+            raise ValueError(f"{path} has an invalid string length.")
+    elif kind in {"number", "integer"}:
+        if value < schema.get("minimum", float("-inf")) or value > schema.get("maximum", float("inf")):
+            raise ValueError(f"{path} is outside its numeric bounds.")
+
+
 class ToolRegistry:
     def __init__(self, policy: SecurityPolicy, audit: AuditLog):
         self.policy = policy
@@ -46,6 +122,7 @@ class ToolRegistry:
             raise TypeError("Tool handler must be callable.")
         if not isinstance(tool.parameters, dict) or tool.parameters.get("type") != "object":
             raise TypeError("Tool parameters must be an object schema.")
+        _validate_schema_definition(tool.parameters)
         self._tools[tool.name] = tool
 
     def describe(self) -> list[dict[str, str]]:
@@ -75,6 +152,7 @@ class ToolRegistry:
         else:
             raise TypeError("Tool arguments must be a dictionary with string keys.")
         tool = self._tools[name]
+        _validate_value(tool.parameters, args)
         try:
             self.policy.authorize(name, args, risk=tool.risk)
             result = tool.handler(**args)
