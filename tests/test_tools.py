@@ -141,5 +141,22 @@ class ToolTests(unittest.TestCase):
             registry.register(Tool("unsupported_schema", "test", "read", lambda: None, schema))
 
 
+    def test_schema_rejects_type_incompatible_constraints(self):
+        registry = ToolRegistry(SecurityPolicy(lambda *_: True), self.audit)
+        invalid_schemas = [
+            {"type": "string", "minimum": 1},
+            {"type": "integer", "minLength": 1},
+            {"type": "boolean", "maxItems": 2},
+            {"type": "array", "items": {"type": "string"}, "maximum": 10},
+            {"type": "object", "properties": {}, "required": [], "minItems": 1},
+        ]
+        for index, schema in enumerate(invalid_schemas):
+            with self.subTest(schema=schema):
+                root = {"type": "object", "properties": {"value": schema},
+                        "required": ["value"], "additionalProperties": False}
+                with self.assertRaises(ValueError):
+                    registry.register(Tool(f"misplaced_{index}", "test", "read", lambda **_: None, root))
+
+
 if __name__ == "__main__":
     unittest.main()
