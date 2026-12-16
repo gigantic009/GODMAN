@@ -43,19 +43,6 @@ def _validate_schema_definition(schema: Any, path: str = "$") -> None:
     kind = schema.get("type")
     if kind not in {"object", "string", "number", "integer", "boolean", "array"}:
         raise ValueError(f"Unsupported or missing schema type at {path}.")
-    if kind == "object":
-        properties = schema.get("properties", {})
-        required = schema.get("required", [])
-        if not isinstance(properties, dict) or not all(isinstance(k, str) for k in properties):
-            raise TypeError(f"Object properties at {path} must be a string-keyed object.")
-        if not isinstance(required, list) or not all(isinstance(k, str) for k in required):
-            raise TypeError(f"Required fields at {path} must be a list of strings.")
-        if not set(required).issubset(properties):
-            raise ValueError(f"Required fields at {path} must exist in properties.")
-        if schema.get("additionalProperties", False) is not False:
-            raise ValueError(f"Only additionalProperties=false is supported at {path}.")
-        for key, child in properties.items():
-            _validate_schema_definition(child, f"{path}.{key}")
     allowed_by_type = {
         "object": {"properties", "required", "additionalProperties"},
         "array": {"items", "minItems", "maxItems"},
