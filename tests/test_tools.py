@@ -102,6 +102,37 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(self.audit.recent()[0]["outcome"], "invalid_arguments")
         self.assertEqual(self.audit.recent()[0]["details"], "ValueError")
 
+    def test_schema_rejects_non_finite_and_contradictory_bounds(self):
+        registry = ToolRegistry(SecurityPolicy(lambda *_: True), self.audit)
+        invalid_schemas = [
+            {"type": "object", "properties": {"n": {"type": "number", "minimum": float("nan")}},
+             "required": ["n"], "additionalProperties": False},
+            {"type": "object", "properties": {"n": {"type": "number", "maximum": float("inf")}},
+             "required": ["n"], "additionalProperties": False},
+            {"type": "object", "properties": {"s": {"type": "string", "minLength": 5, "maxLength": 2}},
+             "required": ["s"], "additionalProperties": False},
+            {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "string"},
+                                                               "minItems": -1}},
+             "required": ["items"], "additionalProperties": False},
+        ]
+        for index, schema in enumerate(invalid_schemas):
+            with self.subTest(schema=schema):
+                with self.assertRaises((TypeError, ValueError)):
+                    registry.register(Tool(f"bad_bounds_{index}", "test", "read", lambda **_: None, schema))
+
+    def test_execution_rejects_non_finite_numbers(self):
+        registry = ToolRegistry(SecurityPolicy(lambda *_: True), self.audit)
+        schema = {"type": "object", "properties": {"value": {"type": "number"}},
+                  "required": ["value"], "additionalProperties": False}
+        calls = []
+        registry.register(Tool("finite_number", "test", "read",
+                               lambda **kwargs: calls.append(kwargs), schema))
+        for value in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    registry.execute("finite_number", {"value": value})
+        self.assertEqual(calls, [])
+
     def test_schema_rejects_unsupported_keywords(self):
         registry = ToolRegistry(SecurityPolicy(lambda *_: True), self.audit)
         schema = {"type": "object", "properties": {}, "additionalProperties": False,
