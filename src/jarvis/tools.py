@@ -152,7 +152,11 @@ class ToolRegistry:
         else:
             raise TypeError("Tool arguments must be a dictionary with string keys.")
         tool = self._tools[name]
-        _validate_value(tool.parameters, args)
+        try:
+            _validate_value(tool.parameters, args)
+        except (TypeError, ValueError) as exc:
+            self.audit.record(name, tool.risk, "invalid_arguments", type(exc).__name__)
+            raise
         try:
             self.policy.authorize(name, args, risk=tool.risk)
             result = tool.handler(**args)
