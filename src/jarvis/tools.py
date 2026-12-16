@@ -1,6 +1,7 @@
 """Explicit, allow-listed local tools. No arbitrary shell execution exists here."""
 from __future__ import annotations
 
+import math
 import platform
 import re
 import shutil
@@ -62,8 +63,17 @@ def _validate_schema_definition(schema: Any, path: str = "$") -> None:
     if "enum" in schema and (not isinstance(schema["enum"], list) or not schema["enum"]):
         raise TypeError(f"Enum at {path} must be a non-empty list.")
     for bound in ("minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems"):
-        if bound in schema and (isinstance(schema[bound], bool) or not isinstance(schema[bound], (int, float))):
-            raise TypeError(f"{bound} at {path} must be numeric.")
+        if bound in schema:
+            value = schema[bound]
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise TypeError(f"{bound} at {path} must be numeric.")
+            if isinstance(value, float) and not math.isfinite(value):
+                raise ValueError(f"{bound} at {path} must be finite.")
+            if bound in {"minLength", "maxLength", "minItems", "maxItems"} and (not isinstance(value, int) or value < 0):
+                raise ValueError(f"{bound} at {path} must be a non-negative integer.")
+    for lower, upper in (("minimum", "maximum"), ("minLength", "maxLength"), ("minItems", "maxItems")):
+        if lower in schema and upper in schema and schema[lower] > schema[upper]:
+            raise ValueError(f"{lower} cannot exceed {upper} at {path}.")
 
 
 def _validate_value(schema: dict[str, Any], value: Any, path: str = "$") -> None:
@@ -72,7 +82,8 @@ def _validate_value(schema: dict[str, Any], value: Any, path: str = "$") -> None
     valid = {
         "object": isinstance(value, dict),
         "string": isinstance(value, str),
-        "number": isinstance(value, (int, float)) and not isinstance(value, bool),
+        "number": isinstance(value, (int, float)) and not isinstance(value, bool)
+                  and (not isinstance(value, float) or math.isfinite(value)),
         "integer": isinstance(value, int) and not isinstance(value, bool),
         "boolean": isinstance(value, bool),
         "array": isinstance(value, list),
