@@ -1,7 +1,9 @@
 """Explicit, allow-listed local tools. No arbitrary shell execution exists here."""
 from __future__ import annotations
 
+import math
 import platform
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass, field
@@ -28,6 +30,103 @@ class Tool:
     parameters: dict[str, Any] = field(default_factory=lambda: {"type": "object", "properties": {}, "additionalProperties": False})
 
 
+def _validate_schema_definition(schema: Any, path: str = "$") -> None:
+    """Validate the deliberately supported JSON Schema subset used by local tools."""
+    if not isinstance(schema, dict):
+        raise TypeError(f"Schema at {path} must be an object.")
+    allowed = {"type", "properties", "required", "additionalProperties", "items",
+               "enum", "minimum", "maximum", "minLength", "maxLength",
+               "minItems", "maxItems", "description"}
+    unknown = set(schema) - allowed
+    if unknown:
+        raise ValueError(f"Unsupported schema keywords at {path}: {sorted(unknown)}")
+    kind = schema.get("type")
+    if kind not in {"object", "string", "number", "integer", "boolean", "array"}:
+        raise ValueError(f"Unsupported or missing schema type at {path}.")
+    allowed_by_type = {
+        "object": {"properties", "required", "additionalProperties"},
+        "array": {"items", "minItems", "maxItems"},
+        "string": {"minLength", "maxLength"},
+        "number": {"minimum", "maximum"},
+        "integer": {"minimum", "maximum"},
+        "boolean": set(),
+    }
+    misplaced = (set(schema) - {"type", "enum", "description"}) - allowed_by_type[kind]
+    if misplaced:
+        raise ValueError(f"Keywords {sorted(misplaced)} are not valid for type {kind} at {path}.")
+    if kind == "object":
+        properties = schema.get("properties", {})
+        required = schema.get("required", [])
+        if not isinstance(properties, dict) or not all(isinstance(k, str) for k in properties):
+            raise TypeError(f"Object properties at {path} must be a string-keyed object.")
+        if not isinstance(required, list) or not all(isinstance(k, str) for k in required):
+            raise TypeError(f"Required fields at {path} must be a list of strings.")
+        if not set(required).issubset(properties):
+            raise ValueError(f"Required fields at {path} must exist in properties.")
+        if schema.get("additionalProperties", False) is not False:
+            raise ValueError(f"Only additionalProperties=false is supported at {path}.")
+        for key, child in properties.items():
+            _validate_schema_definition(child, f"{path}.{key}")
+    if kind == "array":
+        if "items" not in schema:
+            raise ValueError(f"Array schema at {path} requires items.")
+        _validate_schema_definition(schema["items"], f"{path}[]")
+    if "enum" in schema and (not isinstance(schema["enum"], list) or not schema["enum"]):
+        raise TypeError(f"Enum at {path} must be a non-empty list.")
+    for bound in ("minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems"):
+        if bound in schema:
+            value = schema[bound]
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise TypeError(f"{bound} at {path} must be numeric.")
+            if isinstance(value, float) and not math.isfinite(value):
+                raise ValueError(f"{bound} at {path} must be finite.")
+            if bound in {"minLength", "maxLength", "minItems", "maxItems"} and (not isinstance(value, int) or value < 0):
+                raise ValueError(f"{bound} at {path} must be a non-negative integer.")
+    for lower, upper in (("minimum", "maximum"), ("minLength", "maxLength"), ("minItems", "maxItems")):
+        if lower in schema and upper in schema and schema[lower] > schema[upper]:
+            raise ValueError(f"{lower} cannot exceed {upper} at {path}.")
+
+
+def _validate_value(schema: dict[str, Any], value: Any, path: str = "$") -> None:
+    """Reject arguments outside the registered schema before approval or dispatch."""
+    kind = schema["type"]
+    valid = {
+        "object": isinstance(value, dict),
+        "string": isinstance(value, str),
+        "number": isinstance(value, (int, float)) and not isinstance(value, bool)
+                  and (not isinstance(value, float) or math.isfinite(value)),
+        "integer": isinstance(value, int) and not isinstance(value, bool),
+        "boolean": isinstance(value, bool),
+        "array": isinstance(value, list),
+    }[kind]
+    if not valid:
+        raise ValueError(f"{path} must be {kind}.")
+    if "enum" in schema and value not in schema["enum"]:
+        raise ValueError(f"{path} is not an allowed value.")
+    if kind == "object":
+        properties = schema.get("properties", {})
+        missing = set(schema.get("required", [])) - value.keys()
+        extra = value.keys() - properties.keys()
+        if missing:
+            raise ValueError(f"{path} is missing required fields: {sorted(missing)}")
+        if extra and schema.get("additionalProperties", False) is False:
+            raise ValueError(f"{path} contains unexpected fields: {sorted(extra)}")
+        for key, item in value.items():
+            if key in properties:
+                _validate_value(properties[key], item, f"{path}.{key}")
+    elif kind == "array":
+        if len(value) < schema.get("minItems", 0) or len(value) > schema.get("maxItems", float("inf")):
+            raise ValueError(f"{path} has an invalid number of items.")
+        for index, item in enumerate(value):
+            _validate_value(schema["items"], item, f"{path}[{index}]")
+    elif kind == "string":
+        if len(value) < schema.get("minLength", 0) or len(value) > schema.get("maxLength", float("inf")):
+            raise ValueError(f"{path} has an invalid string length.")
+    elif kind in {"number", "integer"}:
+        if value < schema.get("minimum", float("-inf")) or value > schema.get("maximum", float("inf")):
+            raise ValueError(f"{path} is outside its numeric bounds.")
+
+
 class ToolRegistry:
     def __init__(self, policy: SecurityPolicy, audit: AuditLog):
         self.policy = policy
@@ -35,8 +134,17 @@ class ToolRegistry:
         self._tools: dict[str, Tool] = {}
 
     def register(self, tool: Tool) -> None:
+        if not isinstance(tool.name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", tool.name):
+            raise ValueError("Tool name must be a lowercase identifier of at most 64 characters.")
         if tool.name in self._tools:
             raise ValueError(f"Tool already registered: {tool.name}")
+        if tool.risk not in {"read", "write", "external", "system"}:
+            raise ValueError(f"Unknown tool risk class: {tool.risk}")
+        if not callable(tool.handler):
+            raise TypeError("Tool handler must be callable.")
+        if not isinstance(tool.parameters, dict) or tool.parameters.get("type") != "object":
+            raise TypeError("Tool parameters must be an object schema.")
+        _validate_schema_definition(tool.parameters)
         self._tools[tool.name] = tool
 
     def describe(self) -> list[dict[str, str]]:
@@ -57,10 +165,20 @@ class ToolRegistry:
         ]
 
     def execute(self, name: str, arguments: dict[str, Any] | None = None) -> Any:
-        if name not in self._tools:
+        if not isinstance(name, str) or name not in self._tools:
             raise KeyError(f"Tool is not allow-listed: {name}")
-        args = arguments or {}
+        if arguments is None:
+            args = {}
+        elif isinstance(arguments, dict) and all(isinstance(key, str) for key in arguments):
+            args = arguments
+        else:
+            raise TypeError("Tool arguments must be a dictionary with string keys.")
         tool = self._tools[name]
+        try:
+            _validate_value(tool.parameters, args)
+        except (TypeError, ValueError) as exc:
+            self.audit.record(name, tool.risk, "invalid_arguments", type(exc).__name__)
+            raise
         try:
             self.policy.authorize(name, args, risk=tool.risk)
             result = tool.handler(**args)
