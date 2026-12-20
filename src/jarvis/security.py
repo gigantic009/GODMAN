@@ -1,4 +1,4 @@
-""""Permission checks and append-only audit events for local tools."""
+"""Permission checks and append-only audit events for local tools."""
 from __future__ import annotations
 
 import json
