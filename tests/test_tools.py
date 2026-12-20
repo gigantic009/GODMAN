@@ -45,6 +45,22 @@ class ToolTests(unittest.TestCase):
                 with self.assertRaisesRegex(TypeError, "dictionary"):
                     policy.authorize("read", malformed, risk="read")
 
+    def test_approval_callback_must_return_exact_boolean(self):
+        for malformed in ("false", 1, object()):
+            with self.subTest(decision=type(malformed).__name__):
+                policy = SecurityPolicy(lambda *_args, value=malformed: value)
+                with self.assertRaisesRegex(TypeError, "must return a boolean"):
+                    policy.authorize("write", {}, risk="write")
+
+    def test_explicit_false_callback_denies(self):
+        policy = SecurityPolicy(lambda *_: False)
+        with self.assertRaises(ApprovalRequired):
+            policy.authorize("write", {}, risk="write")
+
+    def test_explicit_true_callback_approves(self):
+        policy = SecurityPolicy(lambda *_: True)
+        self.assertIsNone(policy.authorize("write", {}, risk="write"))
+
     def test_workspace_path_traversal_is_rejected(self):
         with self.assertRaises(ValueError):
             list_workspace_files(str(self.root), "../")
