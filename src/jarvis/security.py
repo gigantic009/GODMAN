@@ -5,7 +5,7 @@ import json
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 
 class ApprovalRequired(PermissionError):
@@ -15,8 +15,17 @@ class ApprovalRequired(PermissionError):
 class SecurityPolicy:
     """Small explicit policy; never infer permission from an LLM request."""
 
-    def __init__(self, approval_callback=None):
-        self.approval_callback = approval_callback or self._console_approval
+    _READ_RISK = "read"
+    _APPROVAL_RISKS = frozenset({"write", "external", "system"})
+    _VALID_RISKS = _APPROVAL_RISKS | {_READ_RISK}
+
+    def __init__(self, approval_callback: Callable[..., bool] | None = None):
+        if approval_callback is not None and not callable(approval_callback):
+            raise TypeError("approval_callback must be callable or None")
+        # Use an explicit None check: a falsey callable is still intentional.
+        self.approval_callback = (
+            self._console_approval if approval_callback is None else approval_callback
+        )
 
     @staticmethod
     def _console_approval(tool_name: str, arguments: dict[str, Any]) -> bool:
@@ -26,11 +35,19 @@ class SecurityPolicy:
         return answer == "YES"
 
     def authorize(self, tool_name: str, arguments: dict[str, Any], *, risk: str) -> None:
-        if risk == "read":
-            return
-        if risk not in {"write", "external", "system"}:
+        # Validate metadata before every fast path, including read-only actions.
+        if not isinstance(tool_name, str) or not tool_name.strip():
+            raise ValueError("Tool name must be a non-empty string")
+        if not isinstance(risk, str) or risk not in self._VALID_RISKS:
             raise ValueError(f"Unknown risk class: {risk}")
-        if not self.approval_callback(tool_name, arguments):
+        if not isinstance(arguments, dict):
+            raise TypeError("Tool arguments must be a dictionary")
+        if risk == self._READ_RISK:
+            return
+        decision = self.approval_callback(tool_name, arguments)
+        if not isinstance(decision, bool):
+            raise TypeError("Approval callback must return a boolean")
+        if decision is not True:
             raise ApprovalRequired(f"User declined action: {tool_name}")
 
 
@@ -72,3 +89,4 @@ class AuditLog:
             ).fetchall()
         keys = ("id", "created_at", "tool_name", "risk", "outcome", "details")
         return [dict(zip(keys, row)) for row in rows]
+"

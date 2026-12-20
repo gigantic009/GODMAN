@@ -29,6 +29,38 @@ class ToolTests(unittest.TestCase):
             registry.execute("write")
         self.assertEqual(self.audit.recent()[0]["outcome"], "denied")
 
+    def test_read_policy_rejects_unknown_risk_before_fast_path(self):
+        policy = SecurityPolicy(lambda *_: True)
+        with self.assertRaisesRegex(ValueError, "Unknown risk class"):
+            policy.authorize("read", {}, risk="unknown")
+
+    def test_policy_rejects_non_callable_approval_callback(self):
+        with self.assertRaisesRegex(TypeError, "must be callable"):
+            SecurityPolicy(approval_callback=False)
+
+    def test_policy_rejects_non_dict_arguments(self):
+        policy = SecurityPolicy(lambda *_: True)
+        for malformed in ([], "", 0, False):
+            with self.subTest(arguments=malformed):
+                with self.assertRaisesRegex(TypeError, "dictionary"):
+                    policy.authorize("read", malformed, risk="read")
+
+    def test_approval_callback_must_return_exact_boolean(self):
+        for malformed in ("false", 1, object()):
+            with self.subTest(decision=type(malformed).__name__):
+                policy = SecurityPolicy(lambda *_args, value=malformed: value)
+                with self.assertRaisesRegex(TypeError, "must return a boolean"):
+                    policy.authorize("write", {}, risk="write")
+
+    def test_explicit_false_callback_denies(self):
+        policy = SecurityPolicy(lambda *_: False)
+        with self.assertRaises(ApprovalRequired):
+            policy.authorize("write", {}, risk="write")
+
+    def test_explicit_true_callback_approves(self):
+        policy = SecurityPolicy(lambda *_: True)
+        self.assertIsNone(policy.authorize("write", {}, risk="write"))
+
     def test_workspace_path_traversal_is_rejected(self):
         with self.assertRaises(ValueError):
             list_workspace_files(str(self.root), "../")
