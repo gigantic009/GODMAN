@@ -1,4 +1,4 @@
-"""Permission checks and append-only audit events for local tools."""
+""""Permission checks and append-only audit events for local tools."""
 from __future__ import annotations
 
 import json
@@ -29,7 +29,7 @@ class SecurityPolicy:
 
     @staticmethod
     def _console_approval(tool_name: str, arguments: dict[str, Any]) -> bool:
-        print(f"\nGODMAN wants to run: {tool_name}")
+        print(f"\\nGODMAN wants to run: {tool_name}")
         print(f"Arguments: {json.dumps(arguments, ensure_ascii=False, indent=2)}")
         answer = input("Approve this action? Type YES: ").strip()
         return answer == "YES"
@@ -38,13 +38,16 @@ class SecurityPolicy:
         # Validate metadata before every fast path, including read-only actions.
         if not isinstance(tool_name, str) or not tool_name.strip():
             raise ValueError("Tool name must be a non-empty string")
-        if risk not in self._VALID_RISKS:
+        if not isinstance(risk, str) or risk not in self._VALID_RISKS:
             raise ValueError(f"Unknown risk class: {risk}")
         if not isinstance(arguments, dict):
             raise TypeError("Tool arguments must be a dictionary")
         if risk == self._READ_RISK:
             return
-        if not self.approval_callback(tool_name, arguments):
+        decision = self.approval_callback(tool_name, arguments)
+        if not isinstance(decision, bool):
+            raise TypeError("Approval callback must return a boolean")
+        if decision is not True:
             raise ApprovalRequired(f"User declined action: {tool_name}")
 
 
@@ -86,3 +89,4 @@ class AuditLog:
             ).fetchall()
         keys = ("id", "created_at", "tool_name", "risk", "outcome", "details")
         return [dict(zip(keys, row)) for row in rows]
+"
