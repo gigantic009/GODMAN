@@ -29,7 +29,7 @@ class SecurityPolicy:
 
     @staticmethod
     def _console_approval(tool_name: str, arguments: dict[str, Any]) -> bool:
-        print(f"\\nGODMAN wants to run: {tool_name}")
+        print(f"\nGODMAN wants to run: {tool_name}")
         print(f"Arguments: {json.dumps(arguments, ensure_ascii=False, indent=2)}")
         answer = input("Approve this action? Type YES: ").strip()
         return answer == "YES"
